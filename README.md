@@ -6,15 +6,17 @@
 
 ## 安装与升级
 
-在 **DSH Desktop → 插件 → 添加插件** 中粘贴：
+- **首次安装**：在 **插件 → 添加插件** 粘贴 `github:code-new-bie/dsh-desktop-web-bridge`。
+- **已安装，使用界面更新**：在 **插件 → 发现** 添加[项目索引](https://raw.githubusercontent.com/code-new-bie/dsh-desktop-web-bridge/main/index.json)，搜索「桌面远程连接」，选择 **更新**。DSH 0.3.0-rc.2 的此入口要求已安装的副本来自同一仓库的固定 Git 提交。如果只看到「有新版本」，不要返回「添加插件」重复添加。
+- **已安装，没有「更新」按钮**：从托盘完全退出 Desktop。在 PowerShell 中进入 Desktop 的安装目录，用随应用附带的命令更新，不必先卸载。不要用另行安装的 npm 版 `dsh` 操作 Desktop profile。
 
-```text
-github:code-new-bie/dsh-desktop-web-bridge
+```powershell
+& ".\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "github:code-new-bie/dsh-desktop-web-bridge"
 ```
 
-已安装候选版时，可从同一入口覆盖更新。安装完成后打开 **设置 → 远程连接**；若插件管理器提示需重启，从托盘退出 Desktop 后再启动。
+如果重复使用同一地址后版本没有变化，可从项目索引复制目标版本的 Git 提交，在地址末尾加上 `#完整提交号` 再运行。
 
-也可在 **插件 → 发现 → 添加索引源** 添加[项目维护的索引](https://raw.githubusercontent.com/code-new-bie/dsh-desktop-web-bridge/main/index.json)，搜索「桌面远程连接」。该索引不是 DeepSeek 官方收录。[市场发现说明](docs/MARKETPLACES.md)
+安装或升级后打开 **设置 → 远程连接**。如果插件管理器提示需要重启，从托盘退出再启动。项目索引不是 DeepSeek 官方收录。[市场发现说明](docs/MARKETPLACES.md)
 
 ## 如何连接
 
