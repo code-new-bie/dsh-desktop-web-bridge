@@ -88,3 +88,30 @@ test('TLS relay preserves DSH admission for HTTP and streams, then closes active
   await gateway.close();
   await closed;
 });
+
+test('explicit HTTP mode forwards official cookies without imposing or stripping Secure', async t => {
+  const host = http.createServer((req,res)=>{
+    if (!req.headers.cookie) return res.writeHead(401).end();
+    res.setHeader('Set-Cookie', ['native-http=fixture; HttpOnly', 'native-secure=fixture; Secure']);
+    res.end(req.headers.host);
+  });
+  await new Promise(resolve=>host.listen(0,'127.0.0.1',resolve));
+  t.after(()=>host.close());
+  const spare = http.createServer();
+  await new Promise(resolve=>spare.listen(0,'127.0.0.1',resolve));
+  const port = spare.address().port;
+  await new Promise(resolve=>spare.close(resolve));
+  const origin = new URL(`http://10.7.0.3:${port}`);
+  const gateway = await startPrivateListener({ address:'127.0.0.1', port, origin, upstreamPort:host.address().port });
+  t.after(()=>gateway.close());
+  const request = (cookie) => new Promise((resolve,reject)=>{
+    http.get({ hostname:'127.0.0.1', port, agent:false,
+      headers:{host:origin.host, ...(cookie && {cookie})} }, res=>{ res.resume(); resolve(res); }).on('error',reject);
+  });
+  assert.equal((await request()).statusCode,401);
+  const accepted = await request('native-http=fixture');
+  assert.equal(accepted.statusCode,200);
+  assert.deepEqual(accepted.headers['set-cookie'],['native-http=fixture; HttpOnly','native-secure=fixture; Secure']);
+  assert.ok(!accepted.headers['strict-transport-security']);
+  await gateway.close();
+});

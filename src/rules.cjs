@@ -22,7 +22,7 @@ function deploymentStatus(deployment) {
 function httpsRoot(deployment) { return deploymentStatus(deployment).root; }
 // At rc.1 the pairing registry identifies a request with the upstream listener
 // scheme (which can be HTTP behind TLS termination) and the forwarded authority.
-function requestsFor(root, requests) {
+function requestsFor(root, requests, managedPrivate = false) {
   if (!root || !Array.isArray(requests)) return [];
   return requests.filter(r => {
     if (!r || typeof r.code !== 'string' || typeof r.id !== 'string' || !(r.expiresInMs > 0)) return false;
@@ -31,7 +31,7 @@ function requestsFor(root, requests) {
       if (u.username || u.password || u.pathname !== '/' || u.search || u.hash ||
           !/^(https?:)$/.test(u.protocol) || u.host !== root.host) return false;
       if (root.protocol === 'https:') return true;
-      return localHosts.has(root.hostname) && u.origin === root.origin && localSources.has(r.sourceIp);
+      return (managedPrivate || localHosts.has(root.hostname)) && u.origin === root.origin && localSources.has(r.sourceIp);
     } catch { return false; }
   });
 }

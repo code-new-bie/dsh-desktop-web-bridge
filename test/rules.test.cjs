@@ -53,3 +53,12 @@ test('loopback approval accepts only requests arriving from loopback at the exac
   assert.equal(matchesCode(row,'AB23 CD45'),true);
   assert.equal(matchesCode(row,'AB23 CD46'),false);
 });
+
+test('only the explicitly enabled private HTTP origin admits its own pending requests', () => {
+  const root = new URL('http://10.7.0.3:3081/');
+  const request = { id:'one', code:'ABC123', expiresInMs:100, authority:root.origin, sourceIp:'127.0.0.1' };
+  assert.deepEqual(requestsFor(root,[request]),[]);
+  assert.deepEqual(requestsFor(root,[request],true),[request]);
+  assert.deepEqual(requestsFor(root,[{ ...request, authority:'http://10.7.0.3:3082' }],true),[]);
+  assert.deepEqual(requestsFor(root,[{ ...request, sourceIp:'10.7.0.2' }],true),[]);
+});

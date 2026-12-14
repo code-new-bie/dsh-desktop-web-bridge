@@ -52,6 +52,7 @@ export default function apply(ctx) {
   const profile = ctx.profileContext;
   const editor = ctx.configEditor;
   let auth;
+  let advertised;
   let active;
   let closing = false;
   let busy = false;
@@ -60,6 +61,12 @@ export default function apply(ctx) {
     const current = scope['connection.authentication'];
     auth = current;
     scope.effect(() => () => { if (auth === current) auth = undefined; });
+  });
+
+  ctx.inject(['webApp'], scope => {
+    const current = scope.webApp;
+    advertised = current;
+    scope.effect(() => () => { if (advertised === current) advertised = undefined; });
   });
 
   async function restore(record) {
@@ -108,8 +115,13 @@ export default function apply(ctx) {
         }
         if (input.action !== 'on') throw Error('不支持此操作。');
         if (active) throw Error('请先关闭当前入口再更换地址。');
-        const origin = checkTarget(input.address, input.port);
-        const tls = await certificateFor(profile.dir, input.address);
+        const origin = checkTarget(input.address, input.port, undefined, input.protocol ?? 'https');
+        const secure = origin.protocol === 'https:';
+        if (!secure && input.allowPlaintext !== true) throw Error('请先确认只在可信私网中使用未加密的 HTTP。');
+        if (!secure && advertised?.getAdvertisedUrl?.().startsWith('https:')) {
+          throw Error('当前宿主公布的是 HTTPS 地址，官方配对将签发仅限 HTTPS 的 Cookie。请继续使用 HTTPS，插件不会降低该安全要求。');
+        }
+        const tls = secure ? await certificateFor(profile.dir, input.address) : {};
 
         if (!await hostAcceptsAuthority(port, origin)) {
           const row = editor.entries().find(item => item.options.id === 'connection');

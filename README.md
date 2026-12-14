@@ -1,6 +1,6 @@
-# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.4
+# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.5
 
-这是给 **Windows DSH Desktop 0.3.0-rc.1** 的预览插件。浏览器连接正在运行的同一个 Desktop 宿主，不是远控 Windows，也不用另开 `dsh --profile web`。桌面端「设置 → 浏览器连接」提供官方配对审批和可手动开启的私网 HTTPS 入口。浏览器侧登录、权限、撤销、会话和原生页面全部由 DSH 自己处理。
+这是给 **Windows DSH Desktop 0.3.0-rc.1** 的预览插件。浏览器连接正在运行的同一个 Desktop 宿主，不是远控 Windows，也不用另开 `dsh --profile web`。桌面端「设置 → 浏览器连接」提供官方配对审批和可手动开启的私网入口（HTTPS 或 HTTP）。浏览器侧登录、权限、撤销、会话和原生页面全部由 DSH 自己处理。
 
 **默认不开放任何私网端口。不要使用 Tailscale Funnel、路由器端口转发或公网监听。** 获批的浏览器有完整 DSH 管理权限。以下是 Windows 实机验证步骤，不是已通过 Windows 验收的宣告。
 
@@ -20,13 +20,15 @@
 3. 在另一台设备打开设置页显示的 **HTTPS** 地址，点「申请配对」。回到 Desktop 刷新，核对该浏览器显示的配对码，再点「允许连接」。不要输入或分享 Desktop 启动 Token。
 4. 不用时点「关闭私网访问」，已有入口连接会断开。重新启动 Desktop 后入口仍为关闭，需手动开启。关闭不等于注销设备；需要撤销时先在官方「设置 → 远程连接 → 设备管理」撤销该设备。
 
+**不想安装证书？** 在「访问协议」选择「HTTP（仅可信私网）」，阅读并勾选明文提示再开启。另一台设备打开页面生成的 `http://` 链接即可，无需证书，仍要通过官方配对。登录页上方的令牌框不用填，私网入口不接受宿主启动令牌。先关闭当前入口再切换协议。HTTP 不加密登录 Cookie、会话或配对数据，不用于公共网络，也不要做端口转发。
+
 私网入口目前只支持当前网卡拥有的私有 IPv4（含 CGNAT 地址段），不会在所有网卡上监听，不会自动安装证书或修改防火墙。服务端通过宿主的配置编辑器添加精确的可信地址，不改认证和目录选择器。正常关闭尝试还原插件添加的可信条目，不覆盖其间的其他配置修改；异常退出可能留下可信条目，但不会自动监听。
 
 ## 已有外部 HTTPS 入口时（可选）
 
 推荐电脑和手机加入同一个私有 Tailscale 网络，只允许自己的设备访问。电脑需要设置好 Tailscale HTTPS/MagicDNS。先停用曾造成工作区入口消失的 `dsh-remote-mobile`，不修改其他插件。DSH 的宿主仍只监听回环。
 
-1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.4.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
+1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.5.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
 2. 通过实际 Desktop profile 找到 `cordis.patch.yml`。默认是 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`；设过 `DSH_HOME` 则用实际目录。先备份。查看已有的 `webserver`、`connection`、`web-runtime` 条目，把 [示例补丁](docs/desktop-profile.example.yml) 对应字段合入，**不要整份覆盖，也不要留下重复 ID**。将示例域名替换为电脑实际的 MagicDNS 完整域名。端口 18783 可换为另一个未占用端口；保持 DSH 绑定 `127.0.0.1`。
 3. 完全退出并重开 Desktop。PowerShell 显式运行：
    ```powershell

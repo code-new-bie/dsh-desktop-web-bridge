@@ -21,10 +21,11 @@ export function privateAddresses(interfaces) {
     (rows ?? []).filter(row => !row.internal && isPrivateIPv4(row.address)).map(row => ({ name, address: row.address })));
 }
 
-export function checkTarget(address, port, interfaces) {
+export function checkTarget(address, port, interfaces, protocol = "https") {
+  if (protocol !== "https" && protocol !== "http") throw Error('不支持此访问协议。');
   if (!privateAddresses(interfaces).some(x => x.address === address)) throw Error('请选择本机当前可用的私网 IPv4 地址。');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('入口端口必须在 1024 到 65535 之间。');
-  return new URL(`https://${address}:${port}/`);
+  return new URL(`${protocol}://${address}:${port}/`);
 }
 
 function filteredHeaders(headers) {
@@ -49,6 +50,10 @@ export function upstreamHeaders(headers, upgrade = false) {
 }
 
 function requestAllowed(req, origin) {
+  if (origin.protocol === 'http:') {
+    const source = req.socket.remoteAddress?.replace(/^::ffff:/i, '');
+    if (!isPrivateIPv4(source) && source !== '127.0.0.1' && source !== '::1') return false;
+  }
   if (req.headers.host !== origin.host || req.headers.origin != null && req.headers.origin !== origin.origin ||
       req.headers['sec-fetch-site'] === 'cross-site' || !/^\/(?!\/)/.test(req.url ?? '') || /[\\\x00-\x20]/.test(req.url)) return false;
   const url = new URL(req.url, origin);
@@ -63,15 +68,15 @@ function reply(res, status) {
 }
 
 export async function startPrivateListener({ address, port, origin, upstreamPort, key, cert }) {
-  const server = https.createServer({ key, cert, minVersion:'TLSv1.2', requestTimeout:30_000, headersTimeout:10_000 },
-    (req, res) => {
+  const secure = origin.protocol === 'https:';
+  const requestHandler = (req, res) => {
       if (!requestAllowed(req, origin)) return reply(res, 403);
       const upstream = http.request({ host:'127.0.0.1', port:upstreamPort, method:req.method,
         path:req.url, headers:upstreamHeaders(req.headers), agent:false }, (result) => {
         const headers = filteredHeaders(result.headers);
-        if (headers['set-cookie']) headers['set-cookie'] = headers['set-cookie'].map(value =>
+        if (secure && headers['set-cookie']) headers['set-cookie'] = headers['set-cookie'].map(value =>
           /;\s*secure(?:;|$)/i.test(value) ? value : value + '; Secure');
-        headers['strict-transport-security'] = 'max-age=300';
+        if (secure) headers['strict-transport-security'] = 'max-age=300';
         res.writeHead(result.statusCode ?? 502, headers);
         result.on('error', () => res.destroy());
         result.pipe(res);
@@ -79,7 +84,10 @@ export async function startPrivateListener({ address, port, origin, upstreamPort
       upstream.on('error', () => reply(res, 502));
       res.once('close', () => upstream.destroy());
       req.pipe(upstream);
-    });
+    };
+  const timeouts = { requestTimeout:30_000, headersTimeout:10_000 };
+  const server = secure ? https.createServer({ ...timeouts, key, cert, minVersion:'TLSv1.2' }, requestHandler)
+    : http.createServer(timeouts, requestHandler);
 
   const sockets = new Set();
   server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
