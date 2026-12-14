@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { normalizePreferences, preferencesFile } from './preferences.js';
 import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
@@ -57,6 +58,23 @@ export default function apply(ctx) {
   const editor = ctx.configEditor;
   let auth;
   let advertised;
+  let hub;
+  let desktopBinding;
+  let desktopPeer;
+  const desktopId = randomUUID();
+  const desktopPlatform = { win32:'windows', darwin:'macos', linux:'linux' }[process.platform];
+  function bindDesktopIdentity(peer) {
+    if (!hub || desktopPeer === peer) return;
+    desktopBinding?.();
+    desktopBinding = undefined;
+    desktopPeer = peer;
+    try {
+      desktopBinding = hub.bind(peer, { id:desktopId, kind:'desktop', model:'DSH Desktop',
+        platform:desktopPlatform, secure:false, loginAt:Date.now() });
+    } catch (error) {
+      if (error.code !== 'DEVICE_HUB_DUPLICATE') ctx.logger?.warn?.('desktop device directory: %s', error.code ?? error.name);
+    }
+  }
   let active;
   let closing = false;
   let busy = false;
@@ -91,6 +109,18 @@ export default function apply(ctx) {
     const current = scope.webApp;
     advertised = current;
     scope.effect(() => () => { if (advertised === current) advertised = undefined; });
+  });
+
+  ctx.inject(['deviceHub'], scope => {
+    const current = scope.deviceHub;
+    hub = current;
+    scope.effect(() => () => {
+      if (hub !== current) return;
+      desktopBinding?.();
+      desktopBinding = undefined;
+      desktopPeer = undefined;
+      hub = undefined;
+    });
   });
 
   async function restore(record) {
@@ -222,6 +252,7 @@ export default function apply(ctx) {
       if (root.protocol !== 'http:' || root.hostname !== '127.0.0.1' || !nativeDesktopRequest(req, peer, auth, port)) {
         return send(res, 403, { error:'只允许当前 DSH Desktop 窗口管理私网入口。' });
       }
+      bindDesktopIdentity(peer);
       if (!busy) await recoverInvitation();
       if (req.method === 'GET') return send(res, 200, state());
       if (req.method !== 'POST') return send(res, 405, { error:'不支持此请求。' });

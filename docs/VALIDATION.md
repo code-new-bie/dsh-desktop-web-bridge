@@ -41,3 +41,9 @@
 - 15 项自动测试通过，邀请仅匹配入口实际的协议、IP 和端口。
 - 实际 DSH 0.3.0-rc.1 Linux 宿主与 Chromium 桌面标记模拟：HTTP 和 HTTPS 都能从插件生成邀请；官方首次兑换成功，重复兑换及取消后兑换被拒，宿主启动 Token 仍被阻挡。HTTP 保留原生非 Secure cookie，HTTPS 保留 Secure cookie；关闭并恢复公告地址的流程通过。
 - 并未取消 HTTP 开启前的明文确认、私网网卡约束或默认关闭。Windows 双机未实测。
+
+## α.9 Desktop 远程连接布局
+
+- 15 项自动测试通过。在实际 DSH 0.3.0-rc.1 Linux 宿主 + Chromium Desktop 标记模拟窗口断言五个卡片顺序、官方设备目录显示已认证的当前 Desktop。
+- HTTP 与 HTTPS 均验证本地二维码生成、复制同一官方邀请、首次兑换和取消。访问地址不包含启动 Token。原有配对审批、HTTP 持续连接、HTTPS 根证书导出和关闭断流通过。
+- 在 Desktop 面板确认退出浏览器会调用官方 DeviceHub；测试确认被退出的浏览器 Cookie 返回 401。Windows Electron 原生样式和手机扫码尚未实机验收。

@@ -1,7 +1,7 @@
 {
   "name": "dsh-desktop-web-bridge",
-  "version": "0.1.0-alpha.8",
-  "description": "Desktop-only review UI for official DSH remote browser pairing",
+  "version": "0.1.0-alpha.9",
+  "description": "Native DSH Desktop remote connection settings and private browser access",
   "type": "module",
   "engines": {
     "dsh": "0.3.0-rc.1"
@@ -29,7 +29,8 @@
       "inject": [
         "@deepseek-ai/dsh-client-remote-connection",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-device-hub"
       ]
     }
   },
@@ -40,5 +41,8 @@
   },
   "dependencies": {
     "node-forge": "1.4.5"
+  },
+  "devDependencies": {
+    "qrcode.react": "4.2.0"
   }
 }

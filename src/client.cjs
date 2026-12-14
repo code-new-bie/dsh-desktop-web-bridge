@@ -1,12 +1,17 @@
 const React = require('react');
-const { Button, Input } = require('@deepseek-ai/dsh-client-ui-primitives');
+const { Button, Input, IconGlobeOutlineRegular, IconRemoteConnectionOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives');
+const { QRCodeSVG } = qr;
 const { deploymentStatus, requestsFor, matchesCode, safeInvitation } = rules;
 const h = React.createElement;
 const btn = (label, action, disabled, primary = false) =>
   h(Button, { onClick: action, disabled, variant: primary ? 'primary' : 'outline', size: 'sm' }, label);
-const stack = { display: 'grid', gap: 12, maxWidth: 660 };
+const stack = { display:'grid', gap:12, width:'100%', maxWidth:720, minWidth:0 };
+const card = { display:'grid', gap:12, minWidth:0, padding:16, border:'0.5px solid var(--dsw-alias-settings-card-stroke, #555)',
+  borderRadius:'var(--dsw-radius-xl, 16px)', background:'var(--dsw-alias-settings-card-fill, transparent)' };
+const titleStyle = { margin:0, fontSize:14, lineHeight:'22px', fontWeight:500 };
+const cardHeader = { display:'flex', flexWrap:'wrap', justifyContent:'space-between', alignItems:'center', gap:12, minWidth:0 };
 const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems:'center', gap: 8 };
-const muted = { margin: 0, opacity: 0.8, overflowWrap: 'anywhere' };
+const muted = { margin:0, fontSize:13, lineHeight:'20px', color:'var(--dsw-alias-label-secondary, inherit)', overflowWrap:'anywhere' };
 const setupHelp = {
   'unreachable-host': '宿主公布的是本机回环地址或其他不可用地址。检查 Desktop profile 中 web-runtime.config.publicUrl 是否已设为私网 HTTPS 地址，保存后完全退出并重开 DSH。',
   'untrusted-host': '宿主不信任该访问地址。检查 Desktop profile 中 connection.config.trustedHosts 是否包含该域名（如用非默认端口也要核对端口），保存后完全退出并重开 DSH。',
@@ -31,7 +36,7 @@ function downloadRoot(pem) {
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function PrivateAccess({ access, setAccess, onRefresh, remote }) {
+function PrivateAccess({ access, setAccess, onRefresh }) {
   const [protocol, setProtocol] = React.useState('https');
   const [allowPlaintext, setAllowPlaintext] = React.useState(false);
   const [autoStart, setAutoStart] = React.useState(false);
@@ -45,13 +50,7 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
   const [port, setPort] = React.useState('8443');
   const [message, setMessage] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [invitation, setInvitation] = React.useState(null);
   const active = access?.active;
-  React.useEffect(() => {
-    if (!invitation) return;
-    const timer = setTimeout(() => setInvitation(null), invitation.lifetimeMs);
-    return () => clearTimeout(timer);
-  }, [invitation]);
   const options = access?.addresses ?? [];
   const selected = options.some(x => x.address === address) ? address
     : saved?.address && address === saved.address ? '' : options[0]?.address ?? '';
@@ -61,7 +60,6 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
       const next = await loadPrivate(action === 'on' ? { action, address:selected, port:Number(port), protocol, allowPlaintext, autoStart }
         : action === 'off' ? { action } : undefined);
       setAccess(next); setMessage(next.notice || ''); onRefresh(next);
-      if (action === 'off') setInvitation(null);
     } catch (error) { setMessage(error.message?.match(/[㐀-鿿]/u) ? error.message : '暂时无法读取入口状态，请重新检查。'); }
     finally { setBusy(false); }
   };
@@ -74,68 +72,17 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
     } catch (error) { setMessage(error.message?.match(/[\u3400-\u9fff]/u) ? error.message : '保存启动设置失败。'); }
     finally { setBusy(false); }
   };
-  const invite = async () => {
-    setBusy(true); setMessage(''); setInvitation(null);
-    try {
-      const next = await loadPrivate({ action:'prepare-invitation' });
-      setAccess(next);
-      onRefresh(next);
-      let ready = false;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const status = await remote.status(null).catch(() => null);
-        if (status?.ok && status.value.availability === 'available' &&
-            status.value.url === next.active.origin + '/') { ready = true; break; }
-        await new Promise(resolve => setTimeout(resolve,300));
-      }
-      if (!ready) throw Error('官方邀请服务尚未就绪，请重试。');
-      const result = await remote.create();
-      if (!result.ok || !safeInvitation(result.value,next.active.origin)) throw Error('未能生成当前入口的一次性链接。');
-      setInvitation(result.value);
-      try {
-        await navigator.clipboard.writeText(result.value.url);
-        setMessage('已复制一次性登录链接。到另一台设备打开，不用输入配对码。');
-      } catch { setMessage('无法自动复制，请复制下方的一次性链接。'); }
-    } catch (error) {
-      setMessage(error.message?.match(/[\u3400-\u9fff]/u) ? error.message : '未能生成一次性链接，请重试。');
-    } finally { setBusy(false); }
-  };
-  const cancel = async () => {
-    if (!invitation) return;
-    setBusy(true);
-    try {
-      const result = await remote.cancel(invitation.id);
-      if (!result.ok) throw Error('取消失败。');
-      setInvitation(null);
-      setMessage(result.value === 'used' ? '链接已被使用；需要退出设备请到官方设备管理。' : '一次性链接已取消。');
-    } catch { setMessage('取消未确认；该链接会在到期后自动失效。'); }
-    finally { setBusy(false); }
-  };
-  return h('section', { style:{ ...stack, border:'1px solid currentColor', borderRadius:8, padding:12 }, 'aria-label':'私网访问' },
-    h('h3', { style:{ margin:0 } }, '私网访问'),
-    h('p', { style:muted }, '只允许可信私网设备连接。配对获得完整管理权限，不要把此端口映射到公网。'),
+  return h('section', { style:card, 'aria-label':'私网访问设置' },
+    h('div',{style:cardHeader},h('h3',{style:titleStyle},'私网访问设置'),
+      active && btn('关闭私网访问',()=>void run('off'),busy)),
+    h('p', { style:muted }, active ? '入口已开启。关闭后可修改协议、网卡和端口。'
+      : '需要从其他设备访问时，在这里开启私网入口。不要把端口映射到公网。'),
     (message || access?.launchNotice || access?.startupPending) && h('p', { role:'status', style:muted },
       message || access?.launchNotice || '正在恢复已保存的私网入口…'),
     active ? h(React.Fragment, null,
-      h('a', { href:active.origin, target:'_blank', rel:'noreferrer noopener' }, active.origin),
-      h('p', { style:muted }, active.root
-        ? '先在访问设备上信任此入口的根证书，再打开链接并申请配对。不要跳过浏览器的证书警告。'
-        : '当前为明文 HTTP，无需证书。可申请配对，也可复制一次性登录链接；只在可信私网使用。'),
       h('label', null, h('input',{ type:'checkbox', checked:!!saved?.autoStart, disabled:busy,
         onChange:e=>void setRunningAutoStart(e.target.checked) }), '随 DSH 启动自动开启'),
-      h('div', { style:rowStyle },
-        btn('复制访问地址', async () => {
-          try { await navigator.clipboard.writeText(active.origin); setMessage('已复制链接。'); }
-          catch { setMessage('无法自动复制，请选择上方链接手动复制。'); }
-        }, busy),
-        btn('复制一次性登录链接', () => void invite(), busy),
-        active.root && btn('导出根证书', () => downloadRoot(active.root), busy),
-        btn('关闭私网访问', () => void run('off'), busy)),
-      invitation && h('div', { style:stack },
-        h('p', { style:muted }, active.root
-          ? '任何拿到这条链接的人都能以管理员身份登录一次。只发给你自己的设备。'
-          : 'HTTP 不加密登录。任何拿到这条链接的人都能以管理员身份登录一次。只在可信私网发给自己的设备。'),
-        h(Input, { 'aria-label':'一次性登录链接', value:invitation.url, readOnly:true, onFocus:e=>e.target.select() }),
-        btn('取消登录链接', () => void cancel(), busy)))
+      active.root && h('div',{style:rowStyle},btn('导出根证书', () => downloadRoot(active.root), busy)))
     : h(React.Fragment, null,
       access && !options.length && h('p', { style:muted }, '未找到可用的私网 IPv4。请先连接私网，再重新检查。'),
       saved?.address && !options.some(x => x.address === saved.address) &&
@@ -159,7 +106,201 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
       saved?.autoStart && btn('取消自动开启', () => void setRunningAutoStart(false), busy),
       btn('重新检查网卡', () => void run('read'), busy)));
 }
-function Page({ remote }) {
+function AccessAndInvitation({ view, access, setAccess, refresh, remote }) {
+  const [ticket,setTicket] = React.useState(null);
+  const [showQr,setShowQr] = React.useState(false);
+  const [now,setNow] = React.useState(0);
+  const [message,setMessage] = React.useState('');
+  const [busy,setBusy] = React.useState(false);
+  const origin = access?.active?.origin;
+  const displayAddress = origin || view.root?.href;
+  React.useEffect(() => { setTicket(null); setShowQr(false); setMessage(''); },[origin]);
+  React.useEffect(() => {
+    if (!ticket) return;
+    let live = true;
+    let polling = false;
+    const interval = setInterval(async () => {
+      const time = performance.now();
+      setNow(time);
+      if (time >= ticket.until) { setTicket(null); setMessage('登录链接已过期，可重新生成。'); return; }
+      if (polling) return;
+      polling = true;
+      try {
+        const state = await remote.status(ticket.id);
+        if (live && state.ok && state.value.ticket !== 'pending') {
+          setTicket(null); setMessage(state.value.ticket === 'used' ? '设备已登录。' : '登录链接已失效，可重新生成。');
+        }
+      } catch { /* Host reconnects independently; the local deadline still applies. */ }
+      finally { polling = false; }
+    },1000);
+    return () => { live = false; clearInterval(interval); };
+  },[ticket,remote]);
+  const invite = async mode => {
+    if (!origin || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      let invitation = ticket && ticket.until > performance.now() ? ticket : null;
+      if (invitation && mode === 'copy') {
+        const status = await remote.status(invitation.id).catch(() => null);
+        if (!status?.ok || status.value.ticket !== 'pending') invitation = null;
+      }
+      if (!invitation || mode === 'qr') {
+        setTicket(null); setShowQr(false);
+        const next = await loadPrivate({ action:'prepare-invitation' });
+        setAccess(next); refresh();
+        let ready = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const status = await remote.status(null).catch(() => null);
+          if (status?.ok && status.value.availability === 'available' &&
+              status.value.url === next.active.origin + '/') { ready = true; break; }
+          await new Promise(resolve => setTimeout(resolve,300));
+        }
+        if (!ready) throw Error('官方邀请服务尚未就绪，请重试。');
+        const result = await remote.create();
+        if (!result.ok || !safeInvitation(result.value,next.active.origin)) throw Error('未能生成当前入口的一次性链接。');
+        const ts = performance.now();
+        invitation = {...result.value, until:ts+result.value.lifetimeMs};
+        setNow(ts); setTicket(invitation);
+      }
+      if (mode === 'qr') setShowQr(true);
+      else {
+        try {
+          await navigator.clipboard.writeText(invitation.url);
+          setMessage('已复制一次性登录链接。');
+        } catch { setMessage('无法自动复制，请复制下方的一次性登录链接。'); }
+      }
+    } catch (error) { setMessage(localError(error,'未能生成登录邀请，请重试。')); }
+    finally { setBusy(false); }
+  };
+  const cancel = async () => {
+    if (!ticket || busy) return;
+    setBusy(true);
+    try {
+      const result = await remote.cancel(ticket.id);
+      if (!result.ok) throw Error('取消失败。');
+      setTicket(null); setShowQr(false);
+      setMessage(result.value === 'used' ? '邀请已使用；如要退出该设备，请使用设备管理。' : '一次性链接已取消。');
+    } catch { setMessage('取消未确认；该邀请会自动过期。'); }
+    finally { setBusy(false); }
+  };
+  return h(React.Fragment,null,
+    h('section',{style:card,'aria-label':'访问地址'},
+      h('h3',{style:titleStyle},'访问地址'),
+      displayAddress
+        ? h('div',{style:rowStyle},
+          h('a',{href:displayAddress,target:'_blank',rel:'noreferrer noopener',style:{ flex:'1 1 245px',fontSize:13,overflowWrap:'anywhere' }},displayAddress),
+          btn('复制访问地址',async()=>{
+            try { await navigator.clipboard.writeText(displayAddress); setMessage('已复制访问地址。'); }
+            catch { setMessage('请选择上方地址手动复制。'); }
+          },busy),
+          origin && btn('复制一次性登录链接',()=>void invite('copy'),busy))
+        : h('p',{style:muted},'还没有可用的访问地址。'),
+      origin && access?.localOrigin && h('p',{style:muted},'本机浏览器： ',
+        h('a',{href:access.localOrigin,target:'_blank',rel:'noreferrer noopener'},access.localOrigin)),
+      h('p',{style:muted},origin?.startsWith('http:') ? 'HTTP 不加密，仅在可信私网使用。'
+        : origin ? '另一台设备首次访问 HTTPS 时，请先信任此入口的根证书。'
+        : '本机可直接打开上方地址。跨设备请先开启下方的私网访问。')),
+    h('section',{style:card,'aria-label':'二维码登录'},
+      h('div',{style:cardHeader},h('h3',{style:titleStyle},'二维码登录'),
+        h('div',{style:rowStyle},
+          btn(showQr && ticket ? '重新生成二维码' : '生成二维码',()=>void invite('qr'),busy || !origin,true),
+          ticket && btn('取消登录链接',()=>void cancel(),busy))),
+      !origin && h('p',{style:muted},'开启私网访问后可生成二维码。'),
+      message && h('p',{role:'status',style:muted},message),
+      ticket && h('div',{style:{...stack,gap:8}},
+        showQr && h(QRCodeSVG,{value:ticket.url,size:216,marginSize:4,level:'M',role:'img','aria-label':'一次性登录二维码',
+          style:{display:'block',margin:'0 auto',maxWidth:'100%',height:'auto',borderRadius:8}}),
+        h('p',{role:'timer',style:muted},'仅可登录一次 · '+Math.max(0,Math.ceil((ticket.until-now)/1000))+' 秒后过期。'),
+        h(Input,{'aria-label':'一次性登录链接',value:ticket.url,readOnly:true,onFocus:e=>e.target.select()}))));
+}
+
+function localError(error, fallback) {
+  return error.message?.match(/[\u3400-\u9fff]/u) ? error.message : fallback;
+}
+
+const platformNames = {windows:'Windows', macos:'macOS', ios:'iOS', android:'Android', linux:'Linux', chromeos:'Chrome OS'};
+function deviceName(row) {
+  if (row.model) return row.model;
+  const platform = platformNames[row.platform] ?? row.platform;
+  return row.browser?.name ? (platform ? platform+' 上的 '+row.browser.name : row.browser.name)
+    : platform ?? (row.kind==='desktop' ? '桌面设备' : '浏览器');
+}
+function presenceOf(row) {
+  const states = row.states ?? [];
+  if (states.some(s=>s.source==='dsh/gateway' && s.status==='live')) return ['在线',true];
+  if (states.some(s=>s.source==='dsh/admission' && s.status==='pending')) return ['待配对',false];
+  if (states.some(s=>s.source==='dsh/admission' && s.status==='preparing')) return ['等待连接',false];
+  if (states.some(s=>s.source==='dsh/gateway' && s.status==='disconnected')) return ['离线',false];
+  return ['状态未知',false];
+}
+function DeviceManagement({ devices, ready }) {
+  const [directory,setDirectory] = React.useState(null);
+  const [message,setMessage] = React.useState('');
+  const [failed,setFailed] = React.useState(false);
+  const [target,setTarget] = React.useState(null);
+  const [busy,setBusy] = React.useState(false);
+  const pull = React.useCallback(async signal => {
+    try {
+      const result = await devices.list(signal);
+      if (signal.aborted) return;
+      if (!result.ok) throw Error();
+      setDirectory(result.value); setFailed(false);
+    } catch { if (!signal.aborted) setFailed(true); }
+  },[devices]);
+  React.useEffect(() => {
+    if (!ready || !devices) return;
+    const controller = new AbortController();
+    let busy = false;
+    const poll = async () => {
+      if (busy) return;
+      busy = true; await pull(AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])); busy = false;
+    };
+    void poll();
+    const timer = setInterval(()=>void poll(),3500);
+    return ()=>{controller.abort();clearInterval(timer);};
+  },[devices,ready,pull]);
+  const logout = async () => {
+    if (!target || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      const signal = AbortSignal.timeout(10000);
+      const result = await devices.requestLogout(target.id,signal);
+      if (!result.ok || result.value.status !== 'completed') throw Error();
+      setTarget(null); setMessage('已退出该设备。'); await pull(signal);
+    } catch { setTarget(null); setMessage('DSH 未确认该设备已退出，请刷新重试。'); }
+    finally { setBusy(false); }
+  };
+  const current = directory?.currentDeviceId;
+  const rows = directory?.devices?.slice().sort((a,b)=>Number(b.id===current)-Number(a.id===current) ||
+    (b.lastLoginAt??0)-(a.lastLoginAt??0))??[];
+  const badge = (label, bg) => h('span',{style:{fontSize:12,padding:'1px 5px',borderRadius:4,background:bg}},label);
+  return h('section',{style:card,'aria-label':'设备管理'},
+    h('div',{style:cardHeader},h('h3',{style:titleStyle},'设备管理'),
+      devices && btn('刷新设备',()=>void pull(AbortSignal.timeout(5000)),!ready)),
+    message && h('p',{role:'status',style:muted},message),
+    failed ? h('p',{role:'status',style:muted},'暂时无法读取官方设备列表。')
+      : !directory ? h('p',{style:muted},'正在读取官方设备列表…')
+      : !rows.length ? h('p',{style:muted},'暂无设备。') : null,
+    directory && !current && h('p',{style:muted},'当前 Desktop 尚未被 DSH 识别，暂时只能查看设备。'),
+    ...rows.map((row,index)=>{
+      const currentRow=row.id===current;
+      const [presence,live]=currentRow ? ['在线',true] : presenceOf(row);
+      const Icon=row.kind==='phone'?IconRemoteConnectionOutlineRegular:IconGlobeOutlineRegular;
+      return h('div',{key:row.id,style:{...cardHeader,paddingTop:index?12:0,
+        borderTop:index?'0.5px solid var(--dsw-alias-border-l2, #555)':undefined}},
+        h('div',{style:{display:'grid',gap:4,flex:'1 1 160px',minWidth:0}},
+          h('div',{style:rowStyle},Icon && h(Icon,{size:16,'aria-hidden':true}),h('span',{style:titleStyle},deviceName(row)),
+            badge(presence,live?'var(--dsw-alias-state-success-tertiary,#263c2b)':'var(--dsw-alias-interactive-bg-active,#444)'),
+            currentRow && badge('当前设备','var(--dsw-alias-state-business-tertiary,#293b60)')),
+          Number.isFinite(row.lastLoginAt)&&h('p',{style:muted},'最近登录 ',new Date(row.lastLoginAt).toLocaleString('zh-CN'))),
+        current && !currentRow && presence!=='待配对' &&
+          btn('退出登录',()=>setTarget(row),busy||!ready),
+        target?.id===row.id && h('div',{role:'group','aria-label':'确认退出设备',style:{flexBasis:'100%',...rowStyle}},
+          h('p',{style:muted},'退出 '+deviceName(row)+'？此设备需要重新登录。'),
+          btn('取消',()=>setTarget(null),busy),btn('确认退出',()=>void logout(),busy,true)));
+    }));
+}
+function Page({ remote, devices }) {
   const [view, setView] = React.useState({ phase: 'loading', root: null, rows: [] });
   const [notice, setNotice] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -167,6 +308,7 @@ function Page({ remote }) {
   const [typed, setTyped] = React.useState('');
   const active = React.useRef(null);
   const submitting = React.useRef(false);
+  const refreshing = React.useRef(false);
   const privateRef = React.useRef(null);
   const [access, setPrivate] = React.useState(null);
   const setAccess = next => { privateRef.current = next; setPrivate(next); };
@@ -191,11 +333,14 @@ function Page({ remote }) {
     active.current?.abort();
     const ac = new AbortController();
     active.current = ac;
+    refreshing.current = true;
     try {
       const v = await fetchView(ac.signal);
       if (!ac.signal.aborted) setView(v);
     } catch {
       if (!ac.signal.aborted) setView({ phase: 'error', root:null, rows: [] });
+    } finally {
+      if (active.current === ac) refreshing.current = false;
     }
   }, [fetchView]);
   React.useEffect(() => {
@@ -204,7 +349,7 @@ function Page({ remote }) {
     void loadPrivate().then(next => {
       if (!mounted) return;
       setAccess(next);
-      if (next.active) void refresh();
+      void refresh();
     }, () => {});
     return () => { mounted = false; active.current?.abort(); };
   }, [refresh]);
@@ -220,6 +365,12 @@ function Page({ remote }) {
     },1000);
     return () => { mounted = false; clearInterval(timer); };
   }, [access?.startupPending, refresh]);
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !submitting.current && !refreshing.current) void refresh();
+    },3000);
+    return () => clearInterval(timer);
+  },[refresh]);
   const decide = async (r, decision) => {
     if (submitting.current || (decision === 'allow' && (!matchesCode(r, typed) || review?.id !== r.id))) return;
     submitting.current = true;
@@ -239,21 +390,20 @@ function Page({ remote }) {
     finally { setReview(null); setTyped(''); await refresh(); setBusy(false); submitting.current = false; }
   };
   const localMode = view.root?.protocol === 'http:';
-  return h('section', { style: stack },
-    h('h2', { style: { margin: 0 } }, '浏览器连接'),
-    h('p', { style: muted }, '连接此 Desktop 宿主。只批准你刚发起的配对申请。获批的浏览器拥有完整管理权限。'),
-    view.phase === 'setup' && h('div', { role:'status', style:stack },
-      h('p', { style:muted }, setupHelp[view.reason]),
-      view.origin && h('p', { style:muted }, '宿主当前公布：', h('code', null, view.origin))),
-
-    view.phase === 'error' && h('p', { role:'status', style:muted }, '无法读取官方配对服务。请确认使用 DSH 0.3.0-rc.1，且当前桌面会话拥有管理权限。'),
-    view.phase === 'loading' && h('p', { role:'status', style:muted }, '正在读取官方配对状态…'),
-    notice && h('p', { role:'status', style:muted }, notice),
-    localMode && h('p', { style:muted }, '同机模式：只在这台电脑的浏览器打开下方地址并申请配对。不用修改配置，也不要转发此端口。另一台电脑请使用下方的私网入口。'),
-    view.root && h('a', { href:view.root.href, target:'_blank', rel:'noreferrer noopener' }, view.root.href),
-    h('div', { style:rowStyle }, btn(view.phase === 'setup' || view.phase === 'error' ? '重新检查配置' : '刷新配对申请', () => { setReview(null); setTyped(''); void refresh(); }, busy)),
-    h(PrivateAccess, { access, setAccess, onRefresh:refresh, remote }),
-    view.phase === 'ready' && view.rows.length === 0 && h('p', { style:muted }, localMode && !access?.active ? '没有待批准的本机申请。在本机浏览器点「申请配对」，再回这里刷新。' : '没有待批准的申请。先在另一台设备打开地址并点击「申请配对」，再刷新。'),
+  return h('section', { style:stack },
+    h('h2', { style:{...titleStyle,fontSize:16,lineHeight:'24px'} }, '远程连接'),
+    h('p',{style:muted},'在本机浏览器或其他设备上连接当前 DSH Desktop。'),
+    h(AccessAndInvitation, { view,access,setAccess,refresh,remote }),
+    h('section',{style:card,'aria-label':'配对申请'},
+      h('div',{style:cardHeader},h('h3',{style:titleStyle},'配对申请'),
+        btn('刷新配对申请',()=>{setReview(null);setTyped('');void refresh();},busy)),
+      view.phase==='error' && h('p',{role:'status',style:muted},'无法读取官方配对服务，请刷新重试。'),
+      view.phase==='setup' && h('p',{role:'status',style:muted},setupHelp[view.reason]),
+      view.phase==='loading' && h('p',{role:'status',style:muted},'正在读取配对申请…'),
+      notice && h('p',{role:'status',style:muted},notice),
+      view.phase==='ready' && view.rows.length===0 && h('p',{style:muted},localMode && !access?.active
+        ? '在本机浏览器打开访问地址并申请配对。'
+        : '在另一台设备打开访问地址并申请配对，核对两端配对码后再批准。'),
     ...view.rows.map(r => h('section', { key:r.id, style:{ ...stack, gap:8, border:'1px solid currentColor', borderRadius:8, padding:12 } },
       h('strong', null, '配对码：', r.code),
       review?.id === r.id
@@ -263,16 +413,17 @@ function Page({ remote }) {
           btn('允许连接', () => void decide(r,'allow'), busy || !matchesCode(r,typed), true),
           btn('取消核对', () => { setReview(null); setTyped(''); }, busy))
         : h('div', { style:rowStyle }, btn('核对配对码', () => { setReview(r); setTyped(''); }, busy),
-          btn('拒绝', () => void decide(r,'deny'), busy)))),
-    h('p', { style:muted }, '撤销设备请在已登录的浏览器打开官方「设置 → 远程连接 → 设备管理」。关闭私有代理可立即关闭该浏览器入口。'));
+          btn('拒绝', () => void decide(r,'deny'), busy))))),
+    h(DeviceManagement, { devices, ready:!!access }),
+    h(PrivateAccess, { access, setAccess, onRefresh:refresh }));
 }
 module.exports = {
-  inject: ['slots', 'remote', 'remote.remoteConnection'],
+  inject: ['slots','remote','remote.remoteConnection','remote.deviceHub'],
   apply(ctx) {
     if (!('dshDesktop' in globalThis)) return;
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name:'settings.section', id:'dsh-desktop-web-bridge', order:26,
-      label:()=>'浏览器连接', inject:()=>({remote:ctx.remote.remoteConnection}),
+      label:()=>'远程连接', inject:()=>({remote:ctx.remote.remoteConnection,devices:ctx.remote.deviceHub}),
     }, Page));
   }
 };
