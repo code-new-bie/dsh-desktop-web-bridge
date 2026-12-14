@@ -34,6 +34,13 @@ function downloadRoot(pem) {
 function PrivateAccess({ access, setAccess, onRefresh, remote }) {
   const [protocol, setProtocol] = React.useState('https');
   const [allowPlaintext, setAllowPlaintext] = React.useState(false);
+  const [autoStart, setAutoStart] = React.useState(false);
+  const saved = access?.saved;
+  React.useEffect(() => {
+    if (!saved) return;
+    setProtocol(saved.protocol); setAddress(saved.address); setPort(String(saved.port));
+    setAllowPlaintext(saved.allowPlaintext); setAutoStart(saved.autoStart);
+  }, [saved?.protocol, saved?.address, saved?.port, saved?.allowPlaintext, saved?.autoStart]);
   const [address, setAddress] = React.useState('');
   const [port, setPort] = React.useState('8443');
   const [message, setMessage] = React.useState('');
@@ -46,15 +53,25 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
     return () => clearTimeout(timer);
   }, [invitation]);
   const options = access?.addresses ?? [];
-  const selected = options.some(x => x.address === address) ? address : options[0]?.address ?? '';
+  const selected = options.some(x => x.address === address) ? address
+    : saved?.address && address === saved.address ? '' : options[0]?.address ?? '';
   const run = async action => {
     setBusy(true); setMessage('');
     try {
-      const next = await loadPrivate(action === 'on' ? { action, address:selected, port:Number(port), protocol, allowPlaintext }
+      const next = await loadPrivate(action === 'on' ? { action, address:selected, port:Number(port), protocol, allowPlaintext, autoStart }
         : action === 'off' ? { action } : undefined);
       setAccess(next); setMessage(next.notice || ''); onRefresh(next);
       if (action === 'off') setInvitation(null);
     } catch (error) { setMessage(error.message?.match(/[㐀-鿿]/u) ? error.message : '暂时无法读取入口状态，请重新检查。'); }
+    finally { setBusy(false); }
+  };
+  const setRunningAutoStart = async enabled => {
+    setBusy(true); setMessage('');
+    try {
+      const next = await loadPrivate({ action:'auto-start', enabled });
+      setAccess(next); onRefresh(next);
+      setMessage(enabled ? '已设为随 DSH 启动开启。' : '已取消随 DSH 启动开启。');
+    } catch (error) { setMessage(error.message?.match(/[\u3400-\u9fff]/u) ? error.message : '保存启动设置失败。'); }
     finally { setBusy(false); }
   };
   const invite = async () => {
@@ -96,14 +113,17 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
   return h('section', { style:{ ...stack, border:'1px solid currentColor', borderRadius:8, padding:12 }, 'aria-label':'私网访问' },
     h('h3', { style:{ margin:0 } }, '私网访问'),
     h('p', { style:muted }, '只允许可信私网设备连接。配对获得完整管理权限，不要把此端口映射到公网。'),
-    message && h('p', { role:'status', style:muted }, message),
+    (message || access?.launchNotice || access?.startupPending) && h('p', { role:'status', style:muted },
+      message || access?.launchNotice || '正在恢复已保存的私网入口…'),
     active ? h(React.Fragment, null,
       h('a', { href:active.origin, target:'_blank', rel:'noreferrer noopener' }, active.origin),
       h('p', { style:muted }, active.root
         ? '先在访问设备上信任此入口的根证书，再打开链接并申请配对。不要跳过浏览器的证书警告。'
-        : '当前为明文 HTTP。只在可信私网使用；打开链接后仍需申请配对。不需要证书。'),
+        : '当前为 HTTP，无需证书，仍须申请配对。「复制一次性登录链接」只在 HTTPS 模式显示。'),
+      h('label', null, h('input',{ type:'checkbox', checked:!!saved?.autoStart, disabled:busy,
+        onChange:e=>void setRunningAutoStart(e.target.checked) }), '随 DSH 启动自动开启'),
       h('div', { style:rowStyle },
-        btn('复制链接', async () => {
+        btn('复制访问地址', async () => {
           try { await navigator.clipboard.writeText(active.origin); setMessage('已复制链接。'); }
           catch { setMessage('无法自动复制，请选择上方链接手动复制。'); }
         }, busy),
@@ -116,7 +136,11 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
         btn('取消登录链接', () => void cancel(), busy)))
     : h(React.Fragment, null,
       access && !options.length && h('p', { style:muted }, '未找到可用的私网 IPv4。请先连接私网，再重新检查。'),
+      saved?.address && !options.some(x => x.address === saved.address) &&
+        h('p',{role:'status',style:muted},'已保存的网卡地址当前不可用；自动开启不会改用其他网卡。'),
       options.length > 0 && h(React.Fragment, null,
+        h('label', null, h('input',{type:'checkbox',checked:autoStart,disabled:busy || access?.startupPending,
+          onChange:e=>setAutoStart(e.target.checked)}),'随 DSH 启动自动开启'),
         h('label', null, '访问协议 ', h('select', { 'aria-label':'访问协议', value:protocol, disabled:busy,
           onChange:e=>{ setProtocol(e.target.value); setAllowPlaintext(false); } },
           h('option', { value:'https' }, 'HTTPS（推荐）'),
@@ -126,9 +150,11 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
           '我确认仅在可信私网使用。HTTP 不加密会话、登录 Cookie 或配对数据。'),
         h('div', { style:rowStyle },
         h('label', null, '私网网卡 ', h('select', { 'aria-label':'私网网卡', value:selected, disabled:busy, onChange:e=>setAddress(e.target.value) },
+          !selected && h('option',{ value:'',disabled:true },'请选择当前网卡'),
           options.map(x=>h('option',{ key:x.name+x.address,value:x.address },x.name+' · '+x.address)))),
         h(Input, { 'aria-label':'入口端口', value:port, inputMode:'numeric', onChange:e=>setPort(e.target.value), disabled:busy }),
-        btn('开启私网访问', () => void run('on'), busy || !selected || !/^\d{4,5}$/.test(port) || +port < 1024 || +port > 65535 || (protocol === 'http' && !allowPlaintext), true))),
+        btn('开启私网访问', () => void run('on'), busy || access?.startupPending || !selected || !/^\d{4,5}$/.test(port) || +port < 1024 || +port > 65535 || (protocol === 'http' && !allowPlaintext), true))),
+      saved?.autoStart && btn('取消自动开启', () => void setRunningAutoStart(false), busy),
       btn('重新检查网卡', () => void run('read'), busy)));
 }
 function Page({ remote }) {
@@ -180,6 +206,18 @@ function Page({ remote }) {
     }, () => {});
     return () => { mounted = false; active.current?.abort(); };
   }, [refresh]);
+  React.useEffect(() => {
+    if (!access?.startupPending) return;
+    let mounted = true;
+    const timer = setInterval(() => {
+      void loadPrivate().then(next => {
+        if (!mounted) return;
+        setAccess(next);
+        if (next.active || !next.startupPending) void refresh();
+      }, () => {});
+    },1000);
+    return () => { mounted = false; clearInterval(timer); };
+  }, [access?.startupPending, refresh]);
   const decide = async (r, decision) => {
     if (submitting.current || (decision === 'allow' && (!matchesCode(r, typed) || review?.id !== r.id))) return;
     submitting.current = true;

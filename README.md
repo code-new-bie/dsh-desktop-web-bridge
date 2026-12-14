@@ -1,4 +1,4 @@
-# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.6
+# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.7
 
 这是给 **Windows DSH Desktop 0.3.0-rc.1** 的预览插件。浏览器连接正在运行的同一个 Desktop 宿主，不是远控 Windows，也不用另开 `dsh --profile web`。桌面端「设置 → 浏览器连接」提供官方配对审批和可手动开启的私网入口（HTTPS 或 HTTP）。浏览器侧登录、权限、撤销、会话和原生页面全部由 DSH 自己处理。
 
@@ -18,11 +18,13 @@
 1. 在 Desktop「设置 → 浏览器连接 → 私网访问」选择运行 DSH 的电脑在现有私网上的网卡。默认端口为 8443；如被占用可换一个。点「开启私网访问」。无需安装 Caddy、另起 Web 或手改 YAML。若 Windows 防火墙需要放行，只向需要连接的私网客户端开放所选端口。
 2. 在同一设置卡片点「导出根证书」，通过可信渠道把 **这台宿主导出的证书** 传到访问设备并安装为受信任的根。iOS 手动安装后还需在「设置 → 通用 → 关于本机 → 证书信任设置」开启完全信任。不要跳过警告或信任其他机器给出的证书。
 3. 在另一台设备打开设置页显示的 **HTTPS** 地址，点「申请配对」。回到 Desktop 刷新，核对该浏览器显示的配对码，再点「允许连接」。不要输入或分享 Desktop 启动 Token。
-4. 不用时点「关闭私网访问」，已有入口连接会断开。重新启动 Desktop 后入口仍为关闭，需手动开启。关闭不等于注销设备；需要撤销时先在官方「设置 → 远程连接 → 设备管理」撤销该设备。
+4. 不用时点「关闭私网访问」，已有入口连接会断开。默认不随 Desktop 启动；可在设置里勾选「随 DSH 启动自动开启」。明确关闭入口会同时取消自动开启，但保留地址、协议和端口。关闭不等于注销设备；需要撤销时先在官方「设置 → 远程连接 → 设备管理」撤销该设备。
 
 **不想输入配对码？** HTTPS 入口开启并信任证书后，点「复制一次性登录链接」。把链接贴到自己的另一台设备，一次打开即可登录。链接默认 2 分钟、只能用一次，可以在设置里取消。它是 DSH 官方的短效邀请，不包含宿主启动令牌。拿到链接的人可以获得完整管理权限，不要贴到公开频道。关闭私网入口会断开已有连接并取消该入口访问，但不会替你注销已登录设备。
 
 **不想安装证书？** 在「访问协议」选择「HTTP（仅可信私网）」，阅读并勾选明文提示再开启。另一台设备打开页面生成的 `http://` 链接即可，无需证书，仍要通过官方配对。登录页上方的令牌框不用填，私网入口不接受宿主启动令牌。先关闭当前入口再切换协议。HTTP 不加密登录 Cookie、会话或配对数据，不用于公共网络，也不要做端口转发。
+
+启用成功后记住所选协议、网卡 IP 和端口。自动开启只尝试这组保存的值；旧 IP 消失或端口被占用时，不会自动换网卡、换协议或换端口。可在设置页查看失败原因并手动调整。旧版本没有保存过这些偏好，升级后需首次设置一次。
 
 私网入口目前只支持当前网卡拥有的私有 IPv4（含 CGNAT 地址段），不会在所有网卡上监听，不会自动安装证书或修改防火墙。服务端通过宿主的配置编辑器添加精确的可信地址，不改认证和目录选择器。正常关闭尝试还原插件添加的可信条目，不覆盖其间的其他配置修改；异常退出可能留下可信条目，但不会自动监听。
 
@@ -30,7 +32,7 @@
 
 推荐电脑和手机加入同一个私有 Tailscale 网络，只允许自己的设备访问。电脑需要设置好 Tailscale HTTPS/MagicDNS。先停用曾造成工作区入口消失的 `dsh-remote-mobile`，不修改其他插件。DSH 的宿主仍只监听回环。
 
-1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.6.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
+1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.7.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
 2. 通过实际 Desktop profile 找到 `cordis.patch.yml`。默认是 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`；设过 `DSH_HOME` 则用实际目录。先备份。查看已有的 `webserver`、`connection`、`web-runtime` 条目，把 [示例补丁](docs/desktop-profile.example.yml) 对应字段合入，**不要整份覆盖，也不要留下重复 ID**。将示例域名替换为电脑实际的 MagicDNS 完整域名。端口 18783 可换为另一个未占用端口；保持 DSH 绑定 `127.0.0.1`。
 3. 完全退出并重开 Desktop。PowerShell 显式运行：
    ```powershell
@@ -58,4 +60,4 @@
 
 - [Desktop 说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/apps/desktop/README.zh.md) · [官方配对](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/packages/client/remote-connection/README.zh.md) · [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
 - [验收记录](docs/VALIDATION.md) · [需求](docs/PRD.md) · [设计](docs/DESIGN.md) · [任务](docs/TASKS.md)
-- 当前不自动改 Windows 防火墙、开机开放监听或接管目录选择器。公网连接、二维码生成、桌面内设备管理和其他宿主版本不在首版范围。
+- 当前不自动改 Windows 防火墙，不接管目录选择器，也不设置 Windows 开机启动。公网连接、二维码生成、桌面内设备管理和其他宿主版本不在首版范围。

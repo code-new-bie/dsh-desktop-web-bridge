@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { normalizePreferences, preferencesFile } from './preferences.js';
 import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -59,6 +61,12 @@ export default function apply(ctx) {
   let closing = false;
   let busy = false;
   let recovery;
+  const preferences = preferencesFile(profile.dir);
+  let saved = preferences.read();
+  let launchNotice = '';
+  let startupPending = Boolean(saved?.autoStart);
+  const startup = new AbortController();
+  let startupTask;
   const receipt = join(profile.dir,'desktop-web-bridge-invitation.json');
 
   function clearReceipt() {
@@ -127,8 +135,83 @@ export default function apply(ctx) {
     })().finally(() => { recovery = undefined; });
   }
 
+
+  async function open(input, persist, signal) {
+    const root = new URL(webServer.getOrigin());
+    const port = Number(root.port || 80);
+    const prefs = normalizePreferences({ ...input, protocol:input.protocol ?? 'https' });
+    if (!prefs) throw Error('请检查私网 IP、端口、访问协议及 HTTP 确认。');
+    const origin = checkTarget(prefs.address, prefs.port, undefined, prefs.protocol);
+    if (origin.protocol === 'http:' && advertised?.getAdvertisedUrl?.().startsWith('https:')) {
+      throw Error('宿主公告地址为 HTTPS，官方配对只签发 HTTPS Cookie；没有开启 HTTP。');
+    }
+    if (root.protocol !== 'http:' || root.hostname !== '127.0.0.1' ||
+        !await hostAcceptsAuthority(port,root)) throw Error('DSH 官方配对服务尚未就绪。');
+    let record;
+    let listener;
+    try {
+      const secure = origin.protocol === 'https:';
+      const tls = secure ? await certificateFor(profile.dir, prefs.address) : {};
+      if (!await hostAcceptsAuthority(port, origin)) {
+        const row = editor.entries().find(item => item.options.id === 'connection');
+        if (!row || !Array.isArray(row.fiber?.effectiveConfig?.trustedHosts)) {
+          throw Error('当前宿主无法添加私网可信地址；没有开放端口。');
+        }
+        await editor.edit(row, current => {
+          const list = row.fiber?.effectiveConfig?.trustedHosts;
+          if (!Array.isArray(list)) throw Error('无法读取当前可信地址。');
+          const next = [...new Set([...list, origin.host])];
+          record = { id:'connection', key:'trustedHosts', before:current.trustedHosts, next };
+          return {...current, trustedHosts:next};
+        });
+        if (!await hostAcceptsAuthority(port, origin)) throw Error('宿主未接受私网地址；没有开放端口。');
+      }
+      signal?.throwIfAborted();
+      if (closing) throw Error('插件正在退出。');
+      listener = await startPrivateListener({ address:prefs.address, port:prefs.port, origin, upstreamPort:port,
+        key:tls.key, cert:tls.cert, allowInvitation:() => active?.origin === origin.origin && active.invitationReady === true });
+      signal?.throwIfAborted();
+      if (closing) throw Error('插件正在退出。');
+      if (persist) saved = preferences.write(prefs);
+      active = {...listener, root:tls.root, trusted:record};
+      launchNotice = '';
+    } catch (error) {
+      await listener?.close();
+      await restore(record);
+      throw error;
+    }
+  }
+
+  function launchError(error) {
+    return error.code === 'EADDRINUSE' ? '端口已占用，请换一个入口端口。'
+      : error.code === 'EADDRNOTAVAIL' ? '此网卡地址已不可用，请重新选择。'
+      : error.code === 'EACCES' ? '没有权限在该端口启动入口。'
+      : /[\u3400-\u9fff]/u.test(error.message) ? error.message : '入口未开启，请重试；本机连接不受影响。';
+  }
+
+  async function resume() {
+    let problem;
+    try {
+      for (const wait of [350, 800, 1500, 3000, 5000, 9000]) {
+        await delay(wait,undefined,{ signal:startup.signal, ref:false });
+        if (!saved?.autoStart || active || closing) return;
+        if (busy) continue;
+        busy = true;
+        try {
+          await recoverInvitation();
+          await open(saved,false,startup.signal);
+          return;
+        } catch (error) { problem = error; }
+        finally { busy = false; }
+      }
+      if (!startup.signal.aborted) launchNotice = '启动时未能开启私网入口：' +
+        (problem ? launchError(problem) : '宿主暂未就绪。');
+    } catch (error) {
+      if (error.name !== 'AbortError') launchNotice = '未能恢复私网入口。';
+    } finally { startupPending = false; }
+  }
   function state() {
-    return { localOrigin:webServer.getOrigin(), addresses:privateAddresses(),
+    return { localOrigin:webServer.getOrigin(), addresses:privateAddresses(), saved, startupPending, launchNotice,
       active:active ? { origin:active.origin, root:active.root, invitationReady:active.invitationReady } : null };
   }
 
@@ -145,16 +228,30 @@ export default function apply(ctx) {
       if (busy || closing) return send(res, 409, { error:'请等当前操作完成。' });
       busy = true;
       let record;
-      let listener;
       try {
         const input = await readInput(req);
+        if (input.action === 'auto-start') {
+          if (typeof input.enabled !== 'boolean' || !saved || (input.enabled && !active)) throw Error('请先开启私网入口。');
+          saved = preferences.write({ ...saved, autoStart:input.enabled });
+          if (!input.enabled) { startup.abort(); startupPending = false; launchNotice = ''; }
+          return send(res,200,state());
+        }
         if (input.action === 'off') {
+          startup.abort();
+          startupPending = false;
+          launchNotice = '';
+          let preferenceFailed = false;
+          if (saved?.autoStart) {
+            try { saved = preferences.write({ ...saved, autoStart:false }); }
+            catch { preferenceFailed = true; }
+          }
           const prior = active;
           active = undefined;
           await prior?.close();
           const advertisedRestored = await restoreInvitation(prior?.advertisement);
           const restored = await restore(prior?.trusted) && advertisedRestored;
-          return send(res, 200, { ...state(), ...(!restored && { notice:'端口已关闭；宿主配置有后续改动，未覆盖它。' }) });
+          return send(res, 200, { ...state(), ...(preferenceFailed && { notice:'端口已关闭，但无法保存自动开启开关；重启前请重试。' }),
+            ...(!restored && !preferenceFailed && { notice:'端口已关闭；宿主配置有后续改动，未覆盖它。' }) });
         }
         if (input.action === 'prepare-invitation') {
           const privateOrigin = active?.origin;
@@ -178,48 +275,23 @@ export default function apply(ctx) {
         }
         if (input.action !== 'on') throw Error('不支持此操作。');
         if (active) throw Error('请先关闭当前入口再更换地址。');
-        const origin = checkTarget(input.address, input.port, undefined, input.protocol ?? 'https');
-        const secure = origin.protocol === 'https:';
-        if (!secure && input.allowPlaintext !== true) throw Error('请先确认只在可信私网中使用未加密的 HTTP。');
-        if (!secure && advertised?.getAdvertisedUrl?.().startsWith('https:')) {
-          throw Error('当前宿主公布的是 HTTPS 地址，官方配对将签发仅限 HTTPS 的 Cookie。请继续使用 HTTPS，插件不会降低该安全要求。');
-        }
-        const tls = secure ? await certificateFor(profile.dir, input.address) : {};
-
-        if (!await hostAcceptsAuthority(port, origin)) {
-          const row = editor.entries().find(item => item.options.id === 'connection');
-          if (!row || !Array.isArray(row.fiber?.effectiveConfig?.trustedHosts)) {
-            throw Error('当前宿主无法通过配置编辑器添加私网可信地址；没有开放端口。');
-          }
-          await editor.edit(row, current => {
-            const list = row.fiber?.effectiveConfig?.trustedHosts;
-            if (!Array.isArray(list)) throw Error('无法读取当前可信地址。');
-            const next = [...new Set([...list, origin.host])];
-            record = { id:'connection', key:'trustedHosts', before:current.trustedHosts, next };
-            return {...current, trustedHosts:next};
-          });
-          if (!await hostAcceptsAuthority(port, origin)) throw Error('宿主未接受私网地址；没有开放端口。');
-        }
-        if (closing) throw Error('插件正在退出。');
-        listener = await startPrivateListener({ address:input.address, port:input.port, origin, upstreamPort:port,
-          key:tls.key, cert:tls.cert, allowInvitation:() => active?.origin === origin.origin && active.invitationReady === true });
-        if (closing) throw Error('插件正在退出。');
-        active = {...listener, root:tls.root, trusted:record};
+        startup.abort();
+        startupPending = false;
+        await open(input,true);
         return send(res, 200, state());
       } catch (error) {
-        await listener?.close();
         const restored = record?.id === 'web-runtime' ? await restoreInvitation(record) : await restore(record);
         ctx.logger?.warn?.('private browser access: %s', error.code ?? error.name);
-        const message = error.code === 'EADDRINUSE' ? '端口已占用，请换一个入口端口。'
-          : error.code === 'EADDRNOTAVAIL' ? '此网卡地址已不可用，请刷新后重选。'
-          : error.code === 'EACCES' ? '没有权限在该端口启动入口。'
-          : /[\u3400-\u9fff]/u.test(error.message) ? error.message : '入口未开启，请重试；本机连接不受影响。';
+        const message = launchError(error);
         return send(res, 400, { error:message + (restored ? '' : ' 入口地址可能仍保存在宿主配置。') });
       } finally { busy = false; }
     },
   });
+  if (startupPending) startupTask = resume();
   ctx.effect(() => async () => {
     closing = true;
+    startup.abort();
+    await startupTask;
     unregister();
     const prior = active;
     active = undefined;
