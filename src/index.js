@@ -125,7 +125,7 @@ export default function apply(ctx) {
       try {
         const saved = JSON.parse(readFileSync(receipt,'utf8'));
         const url = new URL(saved.next);
-        if (saved.id === 'web-runtime' && saved.key === 'publicUrl' && url.protocol === 'https:' &&
+        if (saved.id === 'web-runtime' && saved.key === 'publicUrl' && ['http:','https:'].includes(url.protocol) &&
             isPrivateIPv4(url.hostname) && url.href === url.origin+'/' && url.href === saved.next) {
           await restoreInvitation(saved);
         }
@@ -255,7 +255,9 @@ export default function apply(ctx) {
         }
         if (input.action === 'prepare-invitation') {
           const privateOrigin = active?.origin;
-          if (!privateOrigin?.startsWith('https:')) throw Error('一次性登录链接仅在私网 HTTPS 入口可用。');
+          if (!privateOrigin || !/^https?:/.test(privateOrigin)) throw Error('请先开启私网访问。');
+          if (privateOrigin.startsWith('http:') && saved?.allowPlaintext !== true)
+            throw Error('请先确认在可信私网使用 HTTP。');
           const wanted = new URL('/',privateOrigin).href;
           const currentUrl = advertised?.getAdvertisedUrl?.();
           if (currentUrl !== wanted) {

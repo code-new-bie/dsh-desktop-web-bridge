@@ -119,7 +119,7 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
       h('a', { href:active.origin, target:'_blank', rel:'noreferrer noopener' }, active.origin),
       h('p', { style:muted }, active.root
         ? '先在访问设备上信任此入口的根证书，再打开链接并申请配对。不要跳过浏览器的证书警告。'
-        : '当前为 HTTP，无需证书，仍须申请配对。「复制一次性登录链接」只在 HTTPS 模式显示。'),
+        : '当前为明文 HTTP，无需证书。可申请配对，也可复制一次性登录链接；只在可信私网使用。'),
       h('label', null, h('input',{ type:'checkbox', checked:!!saved?.autoStart, disabled:busy,
         onChange:e=>void setRunningAutoStart(e.target.checked) }), '随 DSH 启动自动开启'),
       h('div', { style:rowStyle },
@@ -127,11 +127,13 @@ function PrivateAccess({ access, setAccess, onRefresh, remote }) {
           try { await navigator.clipboard.writeText(active.origin); setMessage('已复制链接。'); }
           catch { setMessage('无法自动复制，请选择上方链接手动复制。'); }
         }, busy),
-        active.root && btn('复制一次性登录链接', () => void invite(), busy),
+        btn('复制一次性登录链接', () => void invite(), busy),
         active.root && btn('导出根证书', () => downloadRoot(active.root), busy),
         btn('关闭私网访问', () => void run('off'), busy)),
-      invitation && active.root && h('div', { style:stack },
-        h('p', { style:muted }, '任何拿到这条链接的人都能以管理员身份登录一次。只发给你自己的设备，过期后需重新生成。'),
+      invitation && h('div', { style:stack },
+        h('p', { style:muted }, active.root
+          ? '任何拿到这条链接的人都能以管理员身份登录一次。只发给你自己的设备。'
+          : 'HTTP 不加密登录。任何拿到这条链接的人都能以管理员身份登录一次。只在可信私网发给自己的设备。'),
         h(Input, { 'aria-label':'一次性登录链接', value:invitation.url, readOnly:true, onFocus:e=>e.target.select() }),
         btn('取消登录链接', () => void cancel(), busy)))
     : h(React.Fragment, null,

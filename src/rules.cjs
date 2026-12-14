@@ -42,7 +42,7 @@ function safeInvitation(ticket, origin) {
       ticket.lifetimeMs <= 0 || ticket.lifetimeMs > 120000) return false;
   try {
     const url = new URL(ticket.url);
-    return url.protocol === 'https:' && url.origin === origin && url.pathname === '/' &&
+    return ['http:','https:'].includes(url.protocol) && url.origin === origin && url.pathname === '/' &&
       url.search === '?login=qr' && /^#[A-Za-z0-9_-]{43}$/.test(url.hash) &&
       !url.username && !url.password;
   } catch { return false; }

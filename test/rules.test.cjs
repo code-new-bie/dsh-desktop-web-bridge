@@ -63,12 +63,14 @@ test('only the explicitly enabled private HTTP origin admits its own pending req
   assert.deepEqual(requestsFor(root,[{ ...request, sourceIp:'10.7.0.2' }],true),[]);
 });
 
-test('accepts only a bounded HTTPS DSH invitation with the selected authority and fragment', () => {
+test('accepts a bounded DSH invitation with the exact selected scheme and authority', () => {
   const { safeInvitation } = require('../src/rules.cjs');
   const origin='https://10.7.0.3:3081';
   const token='a'.repeat(43);
   const ticket={id:'ticket', lifetimeMs:120000,url:origin+'/?login=qr#'+token};
   assert.equal(safeInvitation(ticket,origin),true);
+  const httpOrigin=origin.replace('https:','http:');
+  assert.equal(safeInvitation({...ticket,url:ticket.url.replace('https:','http:')},httpOrigin),true);
   for (const url of [origin+'/?token='+token, origin+'/?login=qr&token='+token,
     ticket.url.replace('https:','http:'), ticket.url.replace(':3081',':3082')]) {
     assert.equal(safeInvitation({...ticket,url},origin),false);

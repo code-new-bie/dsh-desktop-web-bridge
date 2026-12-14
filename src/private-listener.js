@@ -60,7 +60,7 @@ function requestAllowed(req, origin, allowInvitation) {
   return url.origin === origin.origin && !url.pathname.startsWith(controlPath) &&
     url.pathname !== '/connect' && !url.searchParams.has('token') &&
     !(url.pathname === '/' && url.searchParams.has('login') &&
-      !(origin.protocol === 'https:' && allowInvitation() && url.searchParams.getAll('login').length === 1 &&
+      !(allowInvitation() && url.searchParams.getAll('login').length === 1 &&
         url.searchParams.get('login') === 'qr' && ['GET','HEAD','POST'].includes(req.method)));
 }
 
