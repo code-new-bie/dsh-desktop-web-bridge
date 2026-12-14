@@ -1,3 +1,7 @@
+# 0.1.0-alpha.2 诊断补丁
+- 增加来源脱敏及原因分类单测：回环、Host 不信任、HTTP、URL 带凭据和 Token。此补丁不更改审批或监听。
+- Windows 截图已确认 α.1 设置页加载成功；尚不能由截图区分具体配置项，Windows 配对全流程仍未验收。
+
 # 0.1.0-alpha.1 预览验证
 - `npm run check`：生成包一致性检查及三项单测通过。
 - 将插件安装到真实的 Linux DSH 0.3.0-rc.1。Chromium 使用桌面标识测试入口显示与操作，未运行 Windows Electron；HTTPS 测试代理转发至回环的真实 DSH Host。

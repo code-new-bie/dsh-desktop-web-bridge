@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { httpsRoot, requestsFor, matchesCode } = require('../src/rules.cjs');
+const { deploymentStatus, httpsRoot, requestsFor, matchesCode } = require('../src/rules.cjs');
 const root = httpsRoot({availability:'available',url:'https://dsh.example.net/'});
 test('requires an available HTTPS origin without path, secrets or query',()=>{
   assert.equal(root.hostname,'dsh.example.net');
@@ -23,4 +23,16 @@ test('requires exact displayed code',()=> {
   assert.ok(matchesCode({code:'0123'},'0123'));
   assert.ok(!matchesCode({code:'0123'},'123'));
   assert.ok(!matchesCode(undefined,'0123'));
+});
+
+test('distinguishes host, trust, HTTP and malformed setup without displaying credentials',()=>{
+  const status=(url, availability='available')=>deploymentStatus({url,availability});
+  assert.equal(status('http://127.0.0.1:18783/','unreachable-host').reason,'unreachable-host');
+  assert.equal(status('https://example.invalid/','untrusted-host').reason,'untrusted-host');
+  assert.equal(status('http://example.invalid/').reason,'https-required');
+  const token=status('https://example.invalid/?token=do-not-display');
+  assert.equal(token.reason,'root-required');
+  assert.equal(token.origin,'https://example.invalid');
+  assert.equal(token.root,null);
+  assert.equal(status('https://user:secret@example.invalid/').origin,null);
 });
