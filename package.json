@@ -1,7 +1,7 @@
 {
   "name": "dsh-desktop-web-bridge",
   "version": "0.1.0-alpha.9",
-  "description": "Native DSH Desktop remote connection settings and private browser access",
+  "description": "Private browser access for the running DSH Desktop instance, with QR sign-in, device pairing and device management.",
   "type": "module",
   "engines": {
     "dsh": "0.3.0-rc.1"
@@ -11,14 +11,17 @@
     ".": "./src/index.js",
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "src",
     "lib/client.js",
     "cordis.patch.yml",
     "README.md",
-    "docs"
+    "locale/*.json",
+    "docs",
+    "icon.svg"
   ],
   "dsh": {
     "bundle": {
@@ -44,5 +47,23 @@
   },
   "devDependencies": {
     "qrcode.react": "4.2.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/code-new-bie/dsh-desktop-web-bridge.git"
+  },
+  "homepage": "https://github.com/code-new-bie/dsh-desktop-web-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/code-new-bie/dsh-desktop-web-bridge/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness-plugin",
+    "deepseek-harness",
+    "dsh-desktop",
+    "remote-access",
+    "device-pairing",
+    "qr-login"
+  ],
+  "icon": "./icon.svg"
 }

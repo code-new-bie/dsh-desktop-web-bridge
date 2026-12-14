@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "桌面远程连接",
+    "description": "用浏览器访问正在运行的 DSH Desktop，支持私网 HTTP/HTTPS、扫码、设备配对与设备管理。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

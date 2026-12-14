@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Desktop remote connection",
+    "description": "Private browser access for the running DSH Desktop instance, with QR sign-in, device pairing and device management.",
+    "detail": "docs/DETAIL.md"
+  }
+}
