@@ -1,0 +1,19 @@
+# 示例。请合入现有条目；保留你原有的其他字段，不要把整份 profile 文件换掉。
+# 如 18783 已占用，选另一个端口并同步修改私有反向代理。
+- id: webserver
+  config:
+    host: '127.0.0.1'
+    port: 18783
+    compression: gzip
+    compressionLevel: 1
+    compressionThresholdBytes: 1024
+- id: connection
+  config:
+    trustedHosts:
+      - your-pc.your-tailnet.ts.net
+- id: web-runtime
+  config:
+    publicUrl: https://your-pc.your-tailnet.ts.net/
+    surfaceContext: true
+    openBrowser: false
+    printUrl: false

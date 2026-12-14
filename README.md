@@ -1,2 +1,31 @@
-# dsh-desktop-web-bridge
-DSH Desktop browser access using native device pairing
+# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.1
+
+这是给 **Windows DSH Desktop 0.3.0-rc.1** 的预览插件。浏览器连接正在运行的同一个 Desktop 宿主，不是远控 Windows，也不用另开 `dsh --profile web`。桌面端新增「设置 → 浏览器连接」，只补上官方配对的审批入口。浏览器侧登录、权限、撤销、会话和原生页面全部由 DSH 自己处理。
+
+**默认不开放任何端口。不要使用 Tailscale Funnel、路由器端口转发或公网监听。** 获批的浏览器有完整 DSH 管理权限。以下是 Windows 实机验证步骤，不是已通过 Windows 验收的宣告。
+
+## 试用环境
+
+推荐电脑和手机加入同一个私有 Tailscale 网络，只允许自己的设备访问。电脑需要设置好 Tailscale HTTPS/MagicDNS。先停用曾造成工作区入口消失的 `dsh-remote-mobile`，不修改其他插件。DSH 的宿主仍只监听回环。
+
+1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.1.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
+2. 通过实际 Desktop profile 找到 `cordis.patch.yml`。默认是 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`；设过 `DSH_HOME` 则用实际目录。先备份。查看已有的 `webserver`、`connection`、`web-runtime` 条目，把 [示例补丁](docs/desktop-profile.example.yml) 对应字段合入，**不要整份覆盖，也不要留下重复 ID**。将示例域名替换为电脑实际的 MagicDNS 完整域名。端口 18783 可换为另一个未占用端口；保持 DSH 绑定 `127.0.0.1`。
+3. 完全退出并重开 Desktop。PowerShell 显式运行：
+   ```powershell
+   tailscale serve http://127.0.0.1:18783
+   ```
+   先使用前台模式，不加 `--bg`，以后按 Ctrl+C 可关闭这次测试。不要覆盖既有 Serve 配置。浏览器端使用 Serve 输出的 HTTPS 地址，它必须与配置的 `publicUrl` 相同。
+4. 手机浏览器打开上述 **HTTPS** 地址，在 DSH 登录页点「申请配对」。桌面端到「设置 → 浏览器连接」点「刷新配对申请」，找到手机显示的那条，点「核对配对码」，输入手机显示的码，再点「允许连接」。不复制或转发登录 Token。
+5. 手机打开一个电脑上已经存在的会话；再检查 Desktop 里的「添加工作区」没有消失。若目录选择器呈现应用内文件夹列表，这是官方对可信远程地址的处理，不是本插件替换了选择器。先不在桌面或手机同时发送消息。
+
+## 停止、撤销和还原
+
+- 立即中断这次浏览器访问：先停掉本次前台 Serve。关闭 Serve 不等于撤销设备凭据。
+- 正式使用前请完成撤销测试：在已登录的浏览器进入官方「设置 → 远程连接 → 设备管理」，撤销测试设备，再确认该设备不能刷新登录。可用第二个已授权且受信任的浏览器执行撤销。桌面桥接页不提供设备撤销按钮。
+- 回退：停止本次 Serve，完全退出 Desktop，恢复已备份的 profile 补丁，重新打开。然后可在插件管理中停用或卸载桥接。若曾批准测试设备，建议在关闭访问前先撤销，再停止 Serve。
+
+## 验证与边界
+
+- [Desktop 说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/apps/desktop/README.zh.md) · [官方配对](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/packages/client/remote-connection/README.zh.md) · [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve)
+- [验收记录](docs/VALIDATION.md) · [需求](docs/PRD.md) · [设计](docs/DESIGN.md) · [任务](docs/TASKS.md)
+- 当前不自动改 Windows 防火墙、配置代理、开放监听或接管目录选择器。公网连接、二维码生成、桌面内设备管理和其他宿主版本不在首版范围。
