@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "DSH Desktop 远程连接",
+    "en": "DSH Desktop remote connection"
+  },
+  "description": {
+    "zh": "项目维护的插件索引。适用于 Windows DSH Desktop 0.3.0-rc.1。",
+    "en": "Project-maintained listing for Windows DSH Desktop 0.3.0-rc.1."
+  },
+  "plugins": [
+    {
+      "name": "dsh-desktop-web-bridge",
+      "title": {
+        "zh": "桌面远程连接",
+        "en": "Desktop remote connection"
+      },
+      "description": {
+        "zh": "用浏览器访问现有 DSH Desktop，支持私网 HTTP/HTTPS、二维码登录、配对与设备管理。",
+        "en": "Connect a browser to the existing DSH Desktop instance, with QR sign-in, device pairing, and device management."
+      },
+      "icon": "icon.svg",
+      "author": "code-new-bie",
+      "homepage": "https://github.com/code-new-bie/dsh-desktop-web-bridge#readme",
+      "repository": {
+        "url": "https://github.com/code-new-bie/dsh-desktop-web-bridge"
+      },
+      "keywords": [
+        "dsh-plugin",
+        "deepseek-harness-plugin",
+        "remote-access",
+        "device-pairing",
+        "远程连接",
+        "私网访问"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0-alpha.9",
+          "publishTimestamp": 1797229322,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/code-new-bie/dsh-desktop-web-bridge",
+            "commit": "917f752a0102f7ee6cdd600b98e6cd63209e18b1"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}
