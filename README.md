@@ -1,14 +1,23 @@
-# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.2
+# DSH Desktop 浏览器连接桥接 · 0.1.0-alpha.3
 
 这是给 **Windows DSH Desktop 0.3.0-rc.1** 的预览插件。浏览器连接正在运行的同一个 Desktop 宿主，不是远控 Windows，也不用另开 `dsh --profile web`。桌面端新增「设置 → 浏览器连接」，只补上官方配对的审批入口。浏览器侧登录、权限、撤销、会话和原生页面全部由 DSH 自己处理。
 
 **默认不开放任何端口。不要使用 Tailscale Funnel、路由器端口转发或公网监听。** 获批的浏览器有完整 DSH 管理权限。以下是 Windows 实机验证步骤，不是已通过 Windows 验收的宣告。
 
-## 试用环境
+## 仅在同一台电脑用浏览器打开 Desktop
+
+不需要 Tailscale，不改 profile，也不运行 `dsh --profile web`。
+
+1. 在 DSH Desktop 打开「设置 → 浏览器连接」，点击面板里的当前本机地址。Windows 的回环端口由宿主分配，重启后请以这里显示的为准。
+2. 在本机浏览器的「配对此设备」点击「申请配对」。不用填写上面的 Token 框。
+3. 回到 **DSH 桌面应用**（不是浏览器登录页），点「刷新配对申请 → 核对配对码」，输入浏览器当前显示的码，再点「允许连接」。分组空格可以省略。
+4. 手机或另一台电脑不能使用这个回环地址；不要把该端口暴露到其他设备。跨设备使用下面的私网 HTTPS 方案。
+
+## 手机或另一台电脑连接
 
 推荐电脑和手机加入同一个私有 Tailscale 网络，只允许自己的设备访问。电脑需要设置好 Tailscale HTTPS/MagicDNS。先停用曾造成工作区入口消失的 `dsh-remote-mobile`，不修改其他插件。DSH 的宿主仍只监听回环。
 
-1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.2.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
+1. 在 Desktop「插件 → 添加插件」选择或粘贴本地 `dsh-desktop-web-bridge-0.1.0-alpha.3.tgz` 的绝对路径。安装并启用。若页面没有出现，待下面配置完成后完全退出再打开 Desktop。
 2. 通过实际 Desktop profile 找到 `cordis.patch.yml`。默认是 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`；设过 `DSH_HOME` 则用实际目录。先备份。查看已有的 `webserver`、`connection`、`web-runtime` 条目，把 [示例补丁](docs/desktop-profile.example.yml) 对应字段合入，**不要整份覆盖，也不要留下重复 ID**。将示例域名替换为电脑实际的 MagicDNS 完整域名。端口 18783 可换为另一个未占用端口；保持 DSH 绑定 `127.0.0.1`。
 3. 完全退出并重开 Desktop。PowerShell 显式运行：
    ```powershell
@@ -22,7 +31,7 @@
 
 这个提示说明插件已加载，但官方配对还没有可用的接入地址。α.2 显示宿主公布的来源（仅协议、域名、端口）和具体原因。它不探测代理是否在线，也不会自动修改网络：
 
-1. 显示 `127.0.0.1` 或 `localhost`：检查 **Desktop** 的 `cordis.patch.yml`，而不是 Web profile；确认 `web-runtime.config.publicUrl` 是实际 HTTPS 地址。修改后完全退出并重开。
+1. **要跨设备**但显示 `127.0.0.1` 或 `localhost`：检查 **Desktop** 的 `cordis.patch.yml`，而不是 Web profile；确认 `web-runtime.config.publicUrl` 是实际 HTTPS 地址。修改后完全退出并重开。
 2. 显示 HTTPS 但不受信任：核对 `connection.config.trustedHosts` 和 Serve 实际域名／端口。不要拿示例域名或带 Token 的链接替代。
 3. 设置页已显示可用的 HTTPS 链接、但手机打不开：再检查 Serve 是否在运行、电脑／手机是否在同一私网，以及代理上游的回环端口是否和 Desktop 一致。
 

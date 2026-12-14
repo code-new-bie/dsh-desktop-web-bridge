@@ -36,3 +36,20 @@ test('distinguishes host, trust, HTTP and malformed setup without displaying cre
   assert.equal(token.root,null);
   assert.equal(status('https://user:secret@example.invalid/').origin,null);
 });
+
+test('same-PC mode requires the advertised loopback URL and official admission',()=>{
+  const spec={url:'http://127.0.0.1:61804/',availability:'unreachable-host',loginUrlAllowed:true};
+  assert.equal(deploymentStatus(spec).root.href,spec.url);
+  assert.equal(httpsRoot({...spec,loginUrlAllowed:false}),null);
+  assert.equal(httpsRoot({...spec,url:'http://192.168.1.20:61804/'}),null);
+  assert.equal(httpsRoot({...spec,url:'http://127.0.0.1:61804/?token=no'}),null);
+});
+test('loopback approval accepts only requests arriving from loopback at the exact listener',()=>{
+  const root=new URL('http://127.0.0.1:61804/');
+  const row={id:'x',code:'AB23CD45',expiresInMs:1000,authority:root.origin,sourceIp:'127.0.0.1'};
+  assert.deepEqual(requestsFor(root,[row,{...row,sourceIp:'192.168.1.20'},{...row,sourceIp:null},
+    {...row,authority:'http://127.0.0.1:61805'},{...row,authority:'https://127.0.0.1:61804'},
+    {...row,authority:'http://localhost:61804'}]),[row]);
+  assert.equal(matchesCode(row,'AB23 CD45'),true);
+  assert.equal(matchesCode(row,'AB23 CD46'),false);
+});

@@ -63,9 +63,10 @@ function Page({ remote }) {
     } catch { setNotice('未能确认审批结果，请刷新核对。'); }
     finally { setReview(null); setTyped(''); await refresh(); setBusy(false); submitting.current = false; }
   };
+  const localMode = view.root?.protocol === 'http:';
   return h('section', { style: stack },
     h('h2', { style: { margin: 0 } }, '浏览器连接'),
-    h('p', { style: muted }, '连接此 Desktop 宿主。仅批准你刚刚在私有 HTTPS 地址发起的请求。获批的浏览器拥有完整管理权限。'),
+    h('p', { style: muted }, '连接此 Desktop 宿主。只批准你刚发起的配对申请。获批的浏览器拥有完整管理权限。'),
     view.phase === 'setup' && h('div', { role:'status', style:stack },
       h('p', { style:muted }, setupHelp[view.reason]),
       view.origin && h('p', { style:muted }, '宿主当前公布：', h('code', null, view.origin))),
@@ -73,9 +74,10 @@ function Page({ remote }) {
     view.phase === 'error' && h('p', { role:'status', style:muted }, '无法读取官方配对服务。请确认使用 DSH 0.3.0-rc.1，且当前桌面会话拥有管理权限。'),
     view.phase === 'loading' && h('p', { role:'status', style:muted }, '正在读取官方配对状态…'),
     notice && h('p', { role:'status', style:muted }, notice),
+    localMode && h('p', { style:muted }, '同机模式：只在这台电脑的浏览器打开下方地址并申请配对。不用修改配置，也不要转发此端口。手机或另一台电脑仍需私网 HTTPS。'),
     view.root && h('a', { href:view.root.href, target:'_blank', rel:'noreferrer noopener' }, view.root.href),
     h('div', { style:rowStyle }, btn(view.phase === 'setup' || view.phase === 'error' ? '重新检查配置' : '刷新配对申请', () => { setReview(null); setTyped(''); void refresh(); }, busy)),
-    view.phase === 'ready' && view.rows.length === 0 && h('p', { style:muted }, '没有等待批准的申请。先在另一台设备打开地址并点击「申请配对」，再刷新。'),
+    view.phase === 'ready' && view.rows.length === 0 && h('p', { style:muted }, localMode ? '没有待批准的本机申请。在本机浏览器点「申请配对」，再回这里刷新。' : '没有待批准的申请。先在另一台设备打开地址并点击「申请配对」，再刷新。'),
     ...view.rows.map(r => h('section', { key:r.id, style:{ ...stack, gap:8, border:'1px solid currentColor', borderRadius:8, padding:12 } },
       h('strong', null, '配对码：', r.code),
       review?.id === r.id
