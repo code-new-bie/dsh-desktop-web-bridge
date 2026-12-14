@@ -51,3 +51,10 @@
 ### 主分支合并记录
 
 2026-12-14，项目维护者确认试用 α.9 后可以合并。此前的自动回归仍按测试环境口径记录，不据此推定所有 Windows、iOS 或宿主版本通过。
+
+## α.10 DSH Desktop 0.3.0-rc.2 适配
+
+- 对照 [DSH 0.3.0-rc.2 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.2)，远程连接、Desktop 凭据校验、设备管理和 Web 服务的实现未变。只扩展插件声明的宿主版本，不改页面、鉴权或转发逻辑。
+- 15 项自动测试通过。实际 rc.2 Linux Host + Chromium（模拟 Desktop 标记）通过 HTTP/HTTPS 回归：远程连接页面、配对码核对、二维码与一次性链接、重放和取消拦截、设备退出、HTTPS 证书导出及关闭后断开连接。rc.1 的 HTTP 流程也通过。
+- 在同一测试 profile 中从 rc.1 + α.9 覆盖升级到 rc.2 + α.10，保留原端口与已开启的自启动。手动关闭后再重启，端口设置保留且入口不自动开放。
+- Windows Electron 实机尚未验收。

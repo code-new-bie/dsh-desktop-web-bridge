@@ -2,7 +2,7 @@
 
 用浏览器连接**正在运行的同一个 DSH Desktop 实例**。可在本机浏览器访问，也可通过现有私网让手机或另一台电脑接入。不启动新的 Web profile，不是远程桌面。
 
-兼容：**Windows DSH Desktop 0.3.0-rc.1**。当前版本 **0.1.0-alpha.9**。[English](docs/DETAIL.md) · [验收记录](docs/VALIDATION.md)
+支持 **DSH Desktop 0.3.0-rc.1 / rc.2**。当前版本 **0.1.0-alpha.10**。[English](docs/DETAIL.md) · [验收记录](docs/VALIDATION.md)
 
 ## 安装与升级
 
