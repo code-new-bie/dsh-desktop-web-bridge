@@ -115,3 +115,50 @@ test('explicit HTTP mode forwards official cookies without imposing or stripping
   assert.ok(!accepted.headers['strict-transport-security']);
   await gateway.close();
 });
+
+test('client TCP reset during an HTTP body or an upgraded stream does not stop the gateway', async t => {
+  const net = await import('node:net');
+  const host = http.createServer((req,res)=>{
+    req.on('error',()=>{});
+    if (req.method === 'GET') res.end('still running');
+    else req.resume();
+  });
+  host.on('upgrade',(_req,socket)=>{
+    socket.on('error',()=>{});
+    socket.resume();
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+  });
+  await new Promise(resolve=>host.listen(0,'127.0.0.1',resolve));
+  t.after(()=>host.close());
+  const spare = http.createServer();
+  await new Promise(resolve=>spare.listen(0,'127.0.0.1',resolve));
+  const port = spare.address().port;
+  await new Promise(resolve=>spare.close(resolve));
+  const origin = new URL(`http://10.7.0.3:${port}`);
+  const gateway = await startPrivateListener({address:'127.0.0.1',port,origin,upstreamPort:host.address().port});
+  t.after(()=>gateway.close());
+  const opened = async () => {
+    const socket = net.connect(port,'127.0.0.1');
+    await new Promise((resolve,reject)=>{
+      socket.once('connect',resolve); socket.once('error',reject);
+    });
+    return socket;
+  };
+  const upload = await opened();
+  await new Promise(resolve=>upload.write('POST /upload HTTP/1.1\r\nHost: '+origin.host+
+    '\r\nContent-Length: 1000\r\n\r\npartial', resolve));
+  upload.resetAndDestroy();
+  const live = await opened();
+  live.write('GET /api/remote.mux HTTP/1.1\r\nHost: '+origin.host+'\r\nOrigin: '+origin.origin+
+    '\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+  const first = await new Promise((resolve,reject)=>{live.once('data',resolve);live.once('error',reject);});
+  assert.match(String(first),/^HTTP\/1.1 101 /);
+  live.resetAndDestroy();
+  const outcome = await new Promise((resolve,reject)=>http.get({
+    hostname:'127.0.0.1', port, headers:{host:origin.host}, agent:false,
+  }, async res=>{
+    let body=''; for await (const chunk of res) body+=chunk; resolve(body);
+  }).on('error',reject));
+  assert.equal(outcome,'still running');
+  await gateway.close();
+});

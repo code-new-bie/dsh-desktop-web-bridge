@@ -23,3 +23,9 @@
 - 12 项自动测试通过，覆盖 HTTP 不篡改官方 Secure 标记、私网 HTTP 仅允许本入口收到的配对申请。
 - 实际 DSH 0.3.0-rc.1 Linux 宿主 + Chromium 桌面标记，用受限环境的测试网卡映射验证 HTTP 和 HTTPS。HTTP 不勾选明文确认不能开启；确认后无需证书，未配对不能访问，正式配对后可登录并使用 WebSocket；关闭主动断流并恢复本次可信地址配置。HTTPS 证书导出和 Secure cookie 回归通过。
 - Windows Electron 双机连接仍需现场实测。
+
+## α.6 登录邀请与断线回归
+
+- 14 项自动测试通过。主动重置 HTTP 上传与已升级连接，网关继续服务。
+- 实际 DSH 0.3.0-rc.1 Linux 宿主 + Chromium 桌面标记：HTTPS 复制官方邀请，首次兑换成功并签发 Secure cookie，重复或取消后兑换均被拒，宿主启动 Token 仍不可走私网网关。关闭恢复公告地址与可信地址。HTTP 不提供邀请，仍通过原生设备配对。
+- 在实际 DSH 宿主截断 HTTP 模式的已认证 WebSocket TCP 连接，宿主存活，浏览器请求和 WebSocket 重连成功。Windows 日志仅记录 Node 读取 TCP 时遭到重置，没有定位到具体模块；此测试不能证明 Windows 上的原退出已修复。

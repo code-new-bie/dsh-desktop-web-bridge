@@ -49,7 +49,7 @@ export function upstreamHeaders(headers, upgrade = false) {
   return out;
 }
 
-function requestAllowed(req, origin) {
+function requestAllowed(req, origin, allowInvitation) {
   if (origin.protocol === 'http:') {
     const source = req.socket.remoteAddress?.replace(/^::ffff:/i, '');
     if (!isPrivateIPv4(source) && source !== '127.0.0.1' && source !== '::1') return false;
@@ -58,19 +58,23 @@ function requestAllowed(req, origin) {
       req.headers['sec-fetch-site'] === 'cross-site' || !/^\/(?!\/)/.test(req.url ?? '') || /[\\\x00-\x20]/.test(req.url)) return false;
   const url = new URL(req.url, origin);
   return url.origin === origin.origin && !url.pathname.startsWith(controlPath) &&
-    url.pathname !== '/connect' && !url.searchParams.has('token') && !(url.pathname === '/' && url.searchParams.has('login'));
+    url.pathname !== '/connect' && !url.searchParams.has('token') &&
+    !(url.pathname === '/' && url.searchParams.has('login') &&
+      !(origin.protocol === 'https:' && allowInvitation() && url.searchParams.getAll('login').length === 1 &&
+        url.searchParams.get('login') === 'qr' && ['GET','HEAD','POST'].includes(req.method)));
 }
 
 function reply(res, status) {
+  if (res.destroyed || res.writableEnded) return;
   if (res.headersSent) return res.destroy();
   res.writeHead(status, { 'Cache-Control':'no-store', 'Content-Type':'text/plain; charset=utf-8' }).end(
     status === 502 ? 'DSH Desktop upstream unavailable' : 'Request not allowed');
 }
 
-export async function startPrivateListener({ address, port, origin, upstreamPort, key, cert }) {
+export async function startPrivateListener({ address, port, origin, upstreamPort, key, cert, allowInvitation = () => false }) {
   const secure = origin.protocol === 'https:';
   const requestHandler = (req, res) => {
-      if (!requestAllowed(req, origin)) return reply(res, 403);
+      if (!requestAllowed(req, origin, allowInvitation)) return reply(res, 403);
       const upstream = http.request({ host:'127.0.0.1', port:upstreamPort, method:req.method,
         path:req.url, headers:upstreamHeaders(req.headers), agent:false }, (result) => {
         const headers = filteredHeaders(result.headers);
@@ -82,7 +86,10 @@ export async function startPrivateListener({ address, port, origin, upstreamPort
         result.pipe(res);
       });
       upstream.on('error', () => reply(res, 502));
-      res.once('close', () => upstream.destroy());
+      const endUpstream = () => upstream.destroy();
+      req.on('error', endUpstream);
+      res.on('error', endUpstream);
+      res.once('close', endUpstream);
       req.pipe(upstream);
     };
   const timeouts = { requestTimeout:30_000, headersTimeout:10_000 };
@@ -90,19 +97,39 @@ export async function startPrivateListener({ address, port, origin, upstreamPort
     : http.createServer(timeouts, requestHandler);
 
   const sockets = new Set();
-  server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  const observeSocket = socket => {
+    if (sockets.has(socket)) return;
+    sockets.add(socket);
+    // Own errors on both the transport and the TLS wrapper, including before upgrade admission.
+    socket.on('error', () => socket.destroy());
+    socket.once('close', () => sockets.delete(socket));
+  };
+  server.on('connection', observeSocket);
+  if (secure) server.on('secureConnection', observeSocket);
+  server.on('clientError', (_error, socket) => socket.destroy());
   server.on('upgrade', (req, client, clientHead) => {
-    if (!requestAllowed(req, origin) || new URL(req.url, origin).pathname !== wsPath ||
+    observeSocket(client);
+    req.on('error', () => client.destroy());
+    if (!requestAllowed(req, origin, allowInvitation) || new URL(req.url, origin).pathname !== wsPath ||
         req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket' || req.headers.origin !== origin.origin) {
       return client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     }
     const upstream = http.request({ host:'127.0.0.1', port:upstreamPort, method:'GET',
       path:req.url, headers:upstreamHeaders(req.headers, true), agent:false, timeout:10_000 });
-    const end = (status, reason) => client.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    const end = (status, reason) => {
+      if (!client.destroyed && !client.writableEnded) {
+        client.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      }
+    };
     upstream.on('timeout', () => upstream.destroy());
     upstream.on('error', () => end(502, 'Bad Gateway'));
     upstream.on('response', res => { res.resume(); end(res.statusCode ?? 502, res.statusMessage ?? 'Rejected'); });
     upstream.on('upgrade', (response, remote, head) => {
+      if (client.destroyed) {
+        remote.on('error', () => {});
+        remote.destroy();
+        return;
+      }
       remote.setTimeout(0);
       client.on('error', () => remote.destroy());
       client.once('close', () => remote.destroy());

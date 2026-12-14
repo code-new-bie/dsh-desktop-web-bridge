@@ -37,4 +37,14 @@ function requestsFor(root, requests, managedPrivate = false) {
 }
 function matchesCode(row, typed) { const canonical = value => value.replace(/[ \t\u00a0]/g, '').toUpperCase();
   return typeof row?.code === 'string' && typeof typed === 'string' && canonical(typed) === canonical(row.code); }
-module.exports = { deploymentStatus, httpsRoot, requestsFor, matchesCode };
+function safeInvitation(ticket, origin) {
+  if (!ticket || typeof ticket.id !== 'string' || !Number.isFinite(ticket.lifetimeMs) ||
+      ticket.lifetimeMs <= 0 || ticket.lifetimeMs > 120000) return false;
+  try {
+    const url = new URL(ticket.url);
+    return url.protocol === 'https:' && url.origin === origin && url.pathname === '/' &&
+      url.search === '?login=qr' && /^#[A-Za-z0-9_-]{43}$/.test(url.hash) &&
+      !url.username && !url.password;
+  } catch { return false; }
+}
+module.exports = { safeInvitation, deploymentStatus, httpsRoot, requestsFor, matchesCode };

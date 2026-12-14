@@ -1,6 +1,6 @@
 const React = require('react');
 const { Button, Input } = require('@deepseek-ai/dsh-client-ui-primitives');
-const { deploymentStatus, requestsFor, matchesCode } = rules;
+const { deploymentStatus, requestsFor, matchesCode, safeInvitation } = rules;
 const h = React.createElement;
 const btn = (label, action, disabled, primary = false) =>
   h(Button, { onClick: action, disabled, variant: primary ? 'primary' : 'outline', size: 'sm' }, label);
@@ -31,14 +31,20 @@ function downloadRoot(pem) {
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function PrivateAccess({ access, setAccess, onRefresh }) {
+function PrivateAccess({ access, setAccess, onRefresh, remote }) {
   const [protocol, setProtocol] = React.useState('https');
   const [allowPlaintext, setAllowPlaintext] = React.useState(false);
   const [address, setAddress] = React.useState('');
   const [port, setPort] = React.useState('8443');
   const [message, setMessage] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [invitation, setInvitation] = React.useState(null);
   const active = access?.active;
+  React.useEffect(() => {
+    if (!invitation) return;
+    const timer = setTimeout(() => setInvitation(null), invitation.lifetimeMs);
+    return () => clearTimeout(timer);
+  }, [invitation]);
   const options = access?.addresses ?? [];
   const selected = options.some(x => x.address === address) ? address : options[0]?.address ?? '';
   const run = async action => {
@@ -47,7 +53,44 @@ function PrivateAccess({ access, setAccess, onRefresh }) {
       const next = await loadPrivate(action === 'on' ? { action, address:selected, port:Number(port), protocol, allowPlaintext }
         : action === 'off' ? { action } : undefined);
       setAccess(next); setMessage(next.notice || ''); onRefresh(next);
+      if (action === 'off') setInvitation(null);
     } catch (error) { setMessage(error.message?.match(/[㐀-鿿]/u) ? error.message : '暂时无法读取入口状态，请重新检查。'); }
+    finally { setBusy(false); }
+  };
+  const invite = async () => {
+    setBusy(true); setMessage(''); setInvitation(null);
+    try {
+      const next = await loadPrivate({ action:'prepare-invitation' });
+      setAccess(next);
+      onRefresh(next);
+      let ready = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const status = await remote.status(null).catch(() => null);
+        if (status?.ok && status.value.availability === 'available' &&
+            status.value.url === next.active.origin + '/') { ready = true; break; }
+        await new Promise(resolve => setTimeout(resolve,300));
+      }
+      if (!ready) throw Error('官方邀请服务尚未就绪，请重试。');
+      const result = await remote.create();
+      if (!result.ok || !safeInvitation(result.value,next.active.origin)) throw Error('未能生成当前入口的一次性链接。');
+      setInvitation(result.value);
+      try {
+        await navigator.clipboard.writeText(result.value.url);
+        setMessage('已复制一次性登录链接。到另一台设备打开，不用输入配对码。');
+      } catch { setMessage('无法自动复制，请复制下方的一次性链接。'); }
+    } catch (error) {
+      setMessage(error.message?.match(/[\u3400-\u9fff]/u) ? error.message : '未能生成一次性链接，请重试。');
+    } finally { setBusy(false); }
+  };
+  const cancel = async () => {
+    if (!invitation) return;
+    setBusy(true);
+    try {
+      const result = await remote.cancel(invitation.id);
+      if (!result.ok) throw Error('取消失败。');
+      setInvitation(null);
+      setMessage(result.value === 'used' ? '链接已被使用；需要退出设备请到官方设备管理。' : '一次性链接已取消。');
+    } catch { setMessage('取消未确认；该链接会在到期后自动失效。'); }
     finally { setBusy(false); }
   };
   return h('section', { style:{ ...stack, border:'1px solid currentColor', borderRadius:8, padding:12 }, 'aria-label':'私网访问' },
@@ -64,8 +107,13 @@ function PrivateAccess({ access, setAccess, onRefresh }) {
           try { await navigator.clipboard.writeText(active.origin); setMessage('已复制链接。'); }
           catch { setMessage('无法自动复制，请选择上方链接手动复制。'); }
         }, busy),
+        active.root && btn('复制一次性登录链接', () => void invite(), busy),
         active.root && btn('导出根证书', () => downloadRoot(active.root), busy),
-        btn('关闭私网访问', () => void run('off'), busy)))
+        btn('关闭私网访问', () => void run('off'), busy)),
+      invitation && active.root && h('div', { style:stack },
+        h('p', { style:muted }, '任何拿到这条链接的人都能以管理员身份登录一次。只发给你自己的设备，过期后需重新生成。'),
+        h(Input, { 'aria-label':'一次性登录链接', value:invitation.url, readOnly:true, onFocus:e=>e.target.select() }),
+        btn('取消登录链接', () => void cancel(), busy)))
     : h(React.Fragment, null,
       access && !options.length && h('p', { style:muted }, '未找到可用的私网 IPv4。请先连接私网，再重新检查。'),
       options.length > 0 && h(React.Fragment, null,
@@ -99,12 +147,15 @@ function Page({ remote }) {
     const status = await remote.status(null);
     signal.throwIfAborted();
     if (!status.ok) return { phase: 'error', root: null, rows: [] };
-    const {root, origin, reason} = deploymentStatus(status.value);
+    const {root:advertisedRoot, origin, reason} = deploymentStatus(status.value);
+    const localUrl = privateRef.current?.localOrigin;
+    const localRoot = localUrl ? deploymentStatus({url:localUrl,availability:'unreachable-host',loginUrlAllowed:true}).root : null;
+    const root = privateRef.current?.active && localRoot ? localRoot : advertisedRoot;
     const privateRoot = privateRef.current?.active ? new URL(privateRef.current.active.origin) : null;
     if (!root && !privateRoot) return { phase: 'setup', root: null, origin, reason, rows: [] };
     const pending = await remote.pairingRequests(signal);
     return pending.ok ? { phase: 'ready', root, rows: [...new Map([
-      ...requestsFor(root, pending.value.requests), ...requestsFor(privateRoot, pending.value.requests, true),
+      ...requestsFor(root, pending.value.requests), ...requestsFor(localRoot, pending.value.requests), ...requestsFor(privateRoot, pending.value.requests, true),
     ].map(item => [item.id,item])).values()] }
       : { phase: 'error', root: null, rows: [] };
   }, [remote]);
@@ -161,7 +212,7 @@ function Page({ remote }) {
     localMode && h('p', { style:muted }, '同机模式：只在这台电脑的浏览器打开下方地址并申请配对。不用修改配置，也不要转发此端口。另一台电脑请使用下方的私网入口。'),
     view.root && h('a', { href:view.root.href, target:'_blank', rel:'noreferrer noopener' }, view.root.href),
     h('div', { style:rowStyle }, btn(view.phase === 'setup' || view.phase === 'error' ? '重新检查配置' : '刷新配对申请', () => { setReview(null); setTyped(''); void refresh(); }, busy)),
-    h(PrivateAccess, { access, setAccess, onRefresh:refresh }),
+    h(PrivateAccess, { access, setAccess, onRefresh:refresh, remote }),
     view.phase === 'ready' && view.rows.length === 0 && h('p', { style:muted }, localMode && !access?.active ? '没有待批准的本机申请。在本机浏览器点「申请配对」，再回这里刷新。' : '没有待批准的申请。先在另一台设备打开地址并点击「申请配对」，再刷新。'),
     ...view.rows.map(r => h('section', { key:r.id, style:{ ...stack, gap:8, border:'1px solid currentColor', borderRadius:8, padding:12 } },
       h('strong', null, '配对码：', r.code),
