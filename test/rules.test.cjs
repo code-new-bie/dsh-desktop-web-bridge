@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { deploymentStatus, httpsRoot, requestsFor, matchesCode } = require('../src/rules.cjs');
+const { deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest } = require('../src/rules.cjs');
 const root = httpsRoot({availability:'available',url:'https://dsh.example.net/'});
 test('requires an available HTTPS origin without path, secrets or query',()=>{
   assert.equal(root.hostname,'dsh.example.net');
@@ -19,10 +19,12 @@ test('skips other authorities, spoofed authority, expired and malformed rows',()
   const nonstandard = httpsRoot({availability:'available',url:'https://dsh.example.net:8443/'});
   assert.deepEqual(requestsFor(nonstandard,[one,two]),[]);
 });
-test('requires exact displayed code',()=> {
-  assert.ok(matchesCode({code:'0123'},'0123'));
-  assert.ok(!matchesCode({code:'0123'},'123'));
-  assert.ok(!matchesCode(undefined,'0123'));
+test('a decision requires the same pending request and displayed code', () => {
+  const selected = { id: 'original', code: '0123' };
+  assert.ok(isCurrentPairingRequest([{ ...selected, expiresInMs: 500 }], selected));
+  assert.ok(!isCurrentPairingRequest([], selected));
+  assert.ok(!isCurrentPairingRequest([{ ...selected, code: '123' }], selected));
+  assert.ok(!isCurrentPairingRequest([{ ...selected, id: 'replacement' }], selected));
 });
 
 test('distinguishes host, trust, HTTP and malformed setup without displaying credentials',()=>{
@@ -50,8 +52,6 @@ test('loopback approval accepts only requests arriving from loopback at the exac
   assert.deepEqual(requestsFor(root,[row,{...row,sourceIp:'192.168.1.20'},{...row,sourceIp:null},
     {...row,authority:'http://127.0.0.1:61805'},{...row,authority:'https://127.0.0.1:61804'},
     {...row,authority:'http://localhost:61804'}]),[row]);
-  assert.equal(matchesCode(row,'AB23 CD45'),true);
-  assert.equal(matchesCode(row,'AB23 CD46'),false);
 });
 
 test('only the explicitly enabled private HTTP origin admits its own pending requests', () => {

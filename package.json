@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-web-bridge",
-  "version": "0.1.0-alpha.10",
+  "version": "0.1.0-alpha.11",
   "description": "Private browser access for the running DSH Desktop instance, with QR sign-in, device pairing and device management.",
   "type": "module",
   "engines": {

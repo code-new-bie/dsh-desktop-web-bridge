@@ -35,8 +35,9 @@ function requestsFor(root, requests, managedPrivate = false) {
     } catch { return false; }
   });
 }
-function matchesCode(row, typed) { const canonical = value => value.replace(/[ \t\u00a0]/g, '').toUpperCase();
-  return typeof row?.code === 'string' && typeof typed === 'string' && canonical(typed) === canonical(row.code); }
+function isCurrentPairingRequest(rows, selected) {
+  return rows.some(row => row.id === selected.id && row.code === selected.code);
+}
 function safeInvitation(ticket, origin) {
   if (!ticket || typeof ticket.id !== 'string' || !Number.isFinite(ticket.lifetimeMs) ||
       ticket.lifetimeMs <= 0 || ticket.lifetimeMs > 120000) return false;
@@ -47,4 +48,4 @@ function safeInvitation(ticket, origin) {
       !url.username && !url.password;
   } catch { return false; }
 }
-module.exports = { safeInvitation, deploymentStatus, httpsRoot, requestsFor, matchesCode };
+module.exports = { safeInvitation, deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest };

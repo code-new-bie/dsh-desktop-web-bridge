@@ -58,3 +58,9 @@
 - 15 项自动测试通过。实际 rc.2 Linux Host + Chromium（模拟 Desktop 标记）通过 HTTP/HTTPS 回归：远程连接页面、配对码核对、二维码与一次性链接、重放和取消拦截、设备退出、HTTPS 证书导出及关闭后断开连接。rc.1 的 HTTP 流程也通过。
 - 在同一测试 profile 中从 rc.1 + α.9 覆盖升级到 rc.2 + α.10，保留原端口与已开启的自启动。手动关闭后再重启，端口设置保留且入口不自动开放。
 - Windows Electron 实机尚未验收。
+
+## α.11 桌面配对审批
+
+- 配对申请保留配对码与完整访问权限提示。核对后直接点击「批准」或「拒绝」，不再输入配对码。提交前仍重新确认申请存在、未过期、编号及配对码未变。
+- `npm run check`：15 项通过。DSH 0.3.0-rc.2 Linux Host + Chromium（模拟 Desktop 标记）通过私网 HTTP/HTTPS 回归：批准后签发官方 Cookie 并登录，拒绝不签发 Cookie，二维码、设备退出及关闭入口行为正常。
+- 保持 rc.1 / rc.2 兼容声明；未改变配对鉴权、Cookie 有效期或私网配置。Windows Electron 和 iOS Safari 隔夜行为未实测。
