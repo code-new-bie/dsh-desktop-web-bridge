@@ -5,8 +5,8 @@
     "en": "DSH Desktop remote connection"
   },
   "description": {
-    "zh": "项目维护的插件索引。适用于 DSH Desktop 0.3.0-rc.1 / rc.2。",
-    "en": "Project-maintained listing for DSH Desktop 0.3.0-rc.1 and 0.3.0-rc.2."
+    "zh": "项目维护的插件索引。各版本的 DSH Desktop 兼容范围见版本条目。",
+    "en": "Project-maintained plugin index. See each version entry for its DSH Desktop compatibility range."
   },
   "plugins": [
     {
@@ -34,6 +34,18 @@
         "私网访问"
       ],
       "versions": [
+        {
+          "version": "0.1.0-alpha.12",
+          "publishTimestamp": 1797490851,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/code-new-bie/dsh-desktop-web-bridge",
+            "commit": "207d1490f341e4bc43e8bd6c4f19ac8bfd353393"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1"
+          }
+        },
         {
           "version": "0.1.0-alpha.10",
           "publishTimestamp": 1797247884,
