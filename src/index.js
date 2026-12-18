@@ -240,8 +240,51 @@ export default function apply(ctx) {
       if (error.name !== 'AbortError') launchNotice = '未能恢复私网入口。';
     } finally { startupPending = false; }
   }
+  function remoteLogoutEntry() {
+    return editor.entries().find(row => row.options.id === 'remote-connection' &&
+      row.options.name === '@deepseek-ai/dsh-client-remote-connection' && row.fiber?.effectiveConfig);
+  }
+  function logoutRealmState(entry = remoteLogoutEntry()) {
+    if (!entry) return 'unavailable';
+    const configured = entry.fiber.effectiveConfig.logoutRealm;
+    return typeof configured === 'string' && configured.length > 0 ? 'fixed' : 'dynamic';
+  }
+  function requireProfileOnly() {
+    // The editor can write to a shared home override. This operation may only change the active profile.
+    if (typeof profile.home !== 'string') throw Error('无法确认 Desktop 配置范围，未修改分组。');
+    try {
+      const shared = readFileSync(join(profile.home, 'cordis.patch.yml'), 'utf8')
+        .replace(/^\s*#.*$/gm, '').replace(/\s+/g,'');
+      if (shared && shared !== '[]') {
+        throw Error('检测到主目录级配置。为避免影响其他配置，请手动固定 Desktop 登录分组。');
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        if (error.code) throw Error('无法检查主目录级配置，未修改分组。');
+        throw error;
+      }
+    }
+  }
+  async function pinLogoutRealm() {
+    const row = remoteLogoutEntry();
+    const existing = logoutRealmState(row);
+    if (existing === 'fixed') return;
+    if (existing !== 'dynamic') throw Error('DSH 官方远程连接服务尚未就绪。');
+    const { protocol, port } = webServer;
+    if (protocol !== 'http:' || !Number.isInteger(port) || port < 1 || port > 65535) {
+      throw Error('无法确认当前 DSH 内部分组，未修改配置。');
+    }
+    await editor.edit(row, current => {
+      // Recheck under the editor's lock; never overwrite a customization.
+      if (current.logoutRealm !== undefined) return current;
+      requireProfileOnly();
+      if (webServer.protocol !== protocol || webServer.port !== port) throw Error('DSH 内部地址已变更，请重新打开设置。');
+      return { ...current, logoutRealm: protocol + String(port) };
+    });
+    if (logoutRealmState() !== 'fixed') throw Error('DSH 未确认固定分组，请刷新检查。');
+  }
   function state() {
-    return { localOrigin:webServer.getOrigin(), addresses:privateAddresses(), saved, startupPending, launchNotice,
+    return { localOrigin:webServer.getOrigin(), addresses:privateAddresses(), saved, startupPending, launchNotice, logoutRealmState:logoutRealmState(),
       active:active ? { origin:active.origin, root:active.root, invitationReady:active.invitationReady } : null };
   }
 
@@ -261,6 +304,10 @@ export default function apply(ctx) {
       let record;
       try {
         const input = await readInput(req);
+        if (input.action === 'pin-logout-realm') {
+          await pinLogoutRealm();
+          return send(res, 200, state());
+        }
         if (input.action === 'auto-start') {
           if (typeof input.enabled !== 'boolean' || !saved || (input.enabled && !active)) throw Error('请先开启私网入口。');
           saved = preferences.write({ ...saved, autoStart:input.enabled });

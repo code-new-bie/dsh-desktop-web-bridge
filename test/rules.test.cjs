@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest } = require('../src/rules.cjs');
+const { deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest, isCurrentLogoutTarget } = require('../src/rules.cjs');
 const root = httpsRoot({availability:'available',url:'https://dsh.example.net/'});
 test('requires an available HTTPS origin without path, secrets or query',()=>{
   assert.equal(root.hostname,'dsh.example.net');
@@ -76,4 +76,16 @@ test('accepts a bounded DSH invitation with the exact selected scheme and author
     assert.equal(safeInvitation({...ticket,url},origin),false);
   }
   assert.equal(safeInvitation({...ticket,lifetimeMs:120001},origin),false);
+});
+
+test('logout confirmation uses the exact fresh target, not its display name or row position', () => {
+  const target = {hostId:'host-a',id:'a'};
+  const a = {id:'a',model:'Safari'};
+  const b = {id:'b',model:'Safari'};
+  const list = {hostId:'host-a',currentDeviceId:'desktop',devices:[b,a]};
+  assert.equal(isCurrentLogoutTarget(list,target), true);
+  assert.equal(isCurrentLogoutTarget({...list,hostId:'host-b'},target), false);
+  assert.equal(isCurrentLogoutTarget({...list,devices:[b]},target), false);
+  assert.equal(isCurrentLogoutTarget({...list,currentDeviceId:'a'},target), false);
+  assert.equal(isCurrentLogoutTarget({...list,currentDeviceId:null},target), false);
 });

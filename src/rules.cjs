@@ -48,4 +48,10 @@ function safeInvitation(ticket, origin) {
       !url.username && !url.password;
   } catch { return false; }
 }
-module.exports = { safeInvitation, deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest };
+function isCurrentLogoutTarget(directory, target) {
+  return typeof target?.hostId === 'string' && target.hostId === directory?.hostId &&
+    typeof target.id === 'string' && typeof directory.currentDeviceId === 'string' &&
+    target.id !== directory.currentDeviceId &&
+    Array.isArray(directory.devices) && directory.devices.some(row => row.id === target.id);
+}
+module.exports = { safeInvitation, deploymentStatus, httpsRoot, requestsFor, isCurrentPairingRequest, isCurrentLogoutTarget };
