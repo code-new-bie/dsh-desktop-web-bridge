@@ -261,21 +261,7 @@ function deviceLogoutMessage(frame) {
   }
   return '未收到可确认的退登结果 [unknown]。请刷新确认，不要连续重试。';
 }
-function DeviceManagement({ devices, access, setAccess }) {
-  const ready = !!access;
-  const [pinBusy,setPinBusy] = React.useState(false);
-  const [pinNotice,setPinNotice] = React.useState('');
-  const pinRealm = async () => {
-    if (pinBusy) return;
-    setPinBusy(true); setPinNotice('');
-    try {
-      const next = await loadPrivate({ action:'pin-logout-realm' });
-      setAccess(next);
-      setPinNotice('已固定当前登录分组。之后重启无需再设置。');
-    } catch (error) {
-      setPinNotice(localError(error,'未能确认固定分组，请刷新后查看。'));
-    } finally { setPinBusy(false); }
-  };
+function DeviceManagement({ devices, ready }) {
   const [directory,setDirectory] = React.useState(null);
   const [message,setMessage] = React.useState('');
   const [failed,setFailed] = React.useState(false);
@@ -329,11 +315,6 @@ function DeviceManagement({ devices, access, setAccess }) {
   return h('section',{style:card,'aria-label':'设备管理'},
     h('div',{style:cardHeader},h('h3',{style:titleStyle},'设备管理'),
       devices && btn('刷新设备',()=>void pull(AbortSignal.timeout(5000)),!ready)),
-    access?.logoutRealmState === 'fixed' && h('p',{style:muted},'登录分组已固定。设备仍可分别退出。'),
-    access?.logoutRealmState === 'dynamic' && h('div',{style:rowStyle},
-      h('p',{style:muted},'默认分组会随 DSH 重启变化。固定后，远程连接可能短暂重连。'),
-      btn('固定当前登录分组',()=>void pinRealm(),pinBusy||busy)),
-    pinNotice && h('p',{role:'status',style:muted},pinNotice),
     message && h('p',{role:'status',style:muted},message),
     failed ? h('p',{role:'status',style:muted},'暂时无法读取官方设备列表。')
       : !directory ? h('p',{style:muted},'正在读取官方设备列表…')
@@ -351,7 +332,7 @@ function DeviceManagement({ devices, access, setAccess }) {
             currentRow && badge('当前设备','var(--dsw-alias-state-business-tertiary,#293b60)')),
           Number.isFinite(row.lastLoginAt)&&h('p',{style:muted},'最近登录 ',new Date(row.lastLoginAt).toLocaleString('zh-CN'))),
         current && !currentRow && presence!=='待配对' &&
-          btn('退出登录',()=>setTarget({id:row.id,hostId:directory.hostId}),busy||pinBusy||!ready),
+          btn('退出登录',()=>setTarget({id:row.id,hostId:directory.hostId}),busy||!ready),
         target?.id===row.id && target?.hostId===directory.hostId && h('div',{role:'group','aria-label':'确认退出设备',style:{flexBasis:'100%',...rowStyle}},
           h('p',{style:muted},'退出 '+deviceName(row)+'？此设备需要重新登录。'),
           btn('取消',()=>setTarget(null),busy),btn('确认退出',()=>void logout(),busy,true)));
@@ -465,7 +446,7 @@ function Page({ remote, devices }) {
         h('div', { style:rowStyle },
           btn('批准', () => void decide(r,'allow'), busy, true),
           btn('拒绝', () => void decide(r,'deny'), busy))))),
-    h(DeviceManagement, { devices, access, setAccess }),
+    h(DeviceManagement, { devices, ready:!!access }),
     h(PrivateAccess, { access, setAccess, onRefresh:refresh }));
 }
 module.exports = {

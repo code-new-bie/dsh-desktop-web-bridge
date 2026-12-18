@@ -53,7 +53,7 @@ for (const state of [null, 'fixed', 'dynamic']) {
   test(`renders full Desktop remote settings in ${state ?? 'loading'} state`, () => {
     const view = renderSettings(state ? {logoutRealmState:state,addresses:[]} : null);
     for (const section of ['访问地址','二维码登录','配对申请','设备管理']) assert.ok(view.all.includes(section),section);
-    assert.equal(view.text.includes('固定当前登录分组'),state === 'dynamic');
-    assert.equal(view.text.includes('登录分组已固定。设备仍可分别退出。'),state === 'fixed');
+    assert.ok(!view.text.includes('固定当前登录分组'));
+    assert.ok(!view.text.includes('登录分组已固定。设备仍可分别退出。'));
   });
 }

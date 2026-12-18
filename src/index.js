@@ -177,6 +177,16 @@ export default function apply(ctx) {
     }
     if (root.protocol !== 'http:' || root.hostname !== '127.0.0.1' ||
         !await hostAcceptsAuthority(port,root)) throw Error('DSH 官方配对服务尚未就绪。');
+    // Keep the active default realm when persisting it, before admitting private clients.
+    // No credential migration and no change to any explicitly configured realm.
+    let realmWarning = '';
+    try { await pinLogoutRealm(); }
+    catch (error) {
+      realmWarning = /[\u3400-\u9fff]/u.test(error.message) ? error.message : '请检查 DSH Desktop 配置权限。';
+      ctx.logger?.warn?.('private browser logout realm: %s', error.code ?? error.name);
+    }
+    signal?.throwIfAborted();
+    if (closing) throw Error('插件正在退出。');
     let record;
     let listener;
     try {
@@ -204,7 +214,7 @@ export default function apply(ctx) {
       if (closing) throw Error('插件正在退出。');
       if (persist) saved = preferences.write(prefs);
       active = {...listener, root:tls.root, trusted:record};
-      launchNotice = '';
+      launchNotice = realmWarning ? '登录分组未自动固定，重启后可能无法退出旧设备。' + realmWarning : '';
     } catch (error) {
       await listener?.close();
       await restore(record);
@@ -304,10 +314,6 @@ export default function apply(ctx) {
       let record;
       try {
         const input = await readInput(req);
-        if (input.action === 'pin-logout-realm') {
-          await pinLogoutRealm();
-          return send(res, 200, state());
-        }
         if (input.action === 'auto-start') {
           if (typeof input.enabled !== 'boolean' || !saved || (input.enabled && !active)) throw Error('请先开启私网入口。');
           saved = preferences.write({ ...saved, autoStart:input.enabled });
